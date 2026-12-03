@@ -1,0 +1,150 @@
+{
+  "metadata": {
+    "timezoneOffsetMin": 300,
+    "pcoreVersion": {
+      "major": 2,
+      "minor": 1,
+      "patch": 0
+    },
+    "device": {
+      "name": "deviceName",
+      "manufacturer": "deviceManufacturer",
+      "id": "A123GBH",
+      "firmwareVersion": {
+        "major": 1,
+        "minor": 3,
+        "patch": 2
+      }
+    }
+  },
+  "timestamps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    70,
+    80,
+    90
+  ],
+  "sensors": [
+    {
+      "valuesType": "intValuesContainer",
+      "values": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        -1,
+        -2,
+        -3,
+        -4,
+        -5,
+        -6,
+        -7,
+        -8,
+        -9
+      ],
+      "photoplethysmograph": {
+        "wavelengthNm": 400,
+        "channel": 0
+      }
+    },
+    {
+      "valuesType": "intValuesContainer",
+      "values": [
+        9,
+        8,
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1,
+        9,
+        1,
+        8,
+        2,
+        7,
+        3,
+        6,
+        4,
+        5
+      ],
+      "photoplethysmograph": {
+        "color": "RED",
+        "channel": 0
+      }
+    },
+    {
+      "valuesType": "intValuesContainer",
+      "values": [
+        0,
+        0,
+        0,
+        0,
+        10,
+        0,
+        0,
+        0,
+        10,
+        10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        -90,
+        0
+      ],
+      "accelerometer": {
+        "type": "X_COORDINATE",
+        "channel": 0
+      }
+    },
+    {
+      "valuesType": "doubleValuesContainer",
+      "values": [
+        1.2,
+        2.4,
+        3,
+        4,
+        5.6,
+        6.7,
+        7.8,
+        8.9,
+        9,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "accelerometer": {
+        "type": "EUCLIDEAN_DIFFERENCES_NORM",
+        "channel": 0
+      }
+    }
+  ]
+}
