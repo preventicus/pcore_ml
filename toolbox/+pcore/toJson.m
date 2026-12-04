@@ -1,5 +1,5 @@
 function text = toJson(data, opts)
-    %TOJSON  Write decompressed pcore data as JSON text.
+    %TOJSON  Write pcore data as JSON text.
     %
     %   text = pcore.toJson(data) returns the decompressed JSON form that the
     %   pcore libraries for TypeScript and C++ also read and write:
@@ -12,28 +12,52 @@ function text = toJson(data, opts)
     %   Timestamps and values are absolute. int64 values are written with all
     %   digits and double values so that they read back unchanged.
     %
-    %   text = pcore.toJson(data, PrettyPrint=true) adds line breaks and
-    %   indentation. The number arrays stay on one line each.
+    %   text = pcore.toJson(data, Form="compressed") returns the JSON
+    %   representation of compressed data that the pcore specification defines:
+    %   the protobuf JSON format of the Data message, which every protobuf
+    %   library reads with pcore.proto. Enum values are written by name
+    %   ("COLOR_GREEN"), 64-bit integers as strings, and fields with their
+    %   default value are left out:
     %
-    %   DATA is decompressed data, see pcore.makeData. It is not validated
-    %   against the rules of the pcore specification, so that data of files
-    %   written before the channel fields existed can be written. Only
-    %   non-finite double values are rejected, because JSON cannot hold them.
+    %     {"compressedTimestampsContainer": {"firstUnixTimestampMs": "1000", ...},
+    %      "sensors": [{"intValuesContainer": {"values": ["5", "2"]},
+    %                   "electrocardiogram": {"channel": 1}}]}
     %
-    %   This is not the JSON representation of compressed data that the pcore
-    %   specification defines (the protobuf JSON format of the Data message).
+    %   text = pcore.toJson(___, PrettyPrint=true) adds line breaks and
+    %   indentation. In the decompressed form the number arrays stay on one
+    %   line each.
+    %
+    %   DATA is decompressed data (see pcore.makeData) or compressed data (the
+    %   Data message as a struct, see pcore.compress); it is converted to the
+    %   requested form, which validates it. Only decompressed data that is
+    %   written in the decompressed form is not validated against the rules of
+    %   the pcore specification, so that data of files written before the
+    %   channel fields existed can be written; non-finite double values are
+    %   still rejected, because JSON cannot hold them.
     %
     %   See also pcore.fromJson, pcore.writeJson.
 
     arguments
         data (1,1) struct
+        opts.Form (1,1) string {mustBeMember(opts.Form, ["decompressed", "compressed"])} = "decompressed"
         opts.PrettyPrint (1,1) logical = false
     end
 
+    import pcore.decompress
     import pcore.internal.enumName
+    import pcore.internal.isCompressedForm
     import pcore.internal.json.encodeNumbers
     import pcore.internal.normalizeData
     import pcore.internal.throwWrongValue
+    import pcore.internal.toDataPb
+
+    if opts.Form == "compressed"
+        text = pcore.pb.Data.toJson(toDataPb(data), PrettyPrint=opts.PrettyPrint);
+        return
+    end
+    if isCompressedForm(data)
+        data = decompress(data);
+    end
 
     normalized = normalizeData(data);
     nSensors = numel(normalized.sensors);

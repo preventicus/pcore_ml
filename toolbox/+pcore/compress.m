@@ -18,7 +18,9 @@ function dataPb = compress(data)
     %
     %   Fields that are not set are []. Enums are int32 numbers. Integer values
     %   are stored as differences to their predecessor, double values as they
-    %   are. metadata.pcore_version is set to pcore.specVersion.
+    %   are. metadata.pcore_version is set to pcore.specVersion. Every message
+    %   also has the field unknownFields of the generated protobuf code, so the
+    %   struct equals the one that pcore.decode reads from a file.
     %
     %   DATA is a struct as returned by pcore.makeData or pcore.decompress. A
     %   sensor holds integer values if its values have an integer class and
@@ -32,7 +34,7 @@ function dataPb = compress(data)
     %     data = pcore.makeData([1675732789987; 1675732790027; 1675732790067], sensor);
     %     dataPb = pcore.compress(data);
     %
-    %   See also pcore.decompress, pcore.makeData, pcore.validate.
+    %   See also pcore.decompress, pcore.write, pcore.makeData, pcore.validate.
 
     arguments
         data (1,1) struct
@@ -40,6 +42,7 @@ function dataPb = compress(data)
 
     import pcore.internal.compressIntValues
     import pcore.internal.compressTimestamps
+    import pcore.internal.dataPbOut
     import pcore.internal.normalizeData
     import pcore.internal.validateDecompressed
     import pcore.specVersion
@@ -54,30 +57,17 @@ function dataPb = compress(data)
     metadata.pcore_version = specVersion();
 
     [firstMs, outerMs, innerMs, sectionsSizes] = compressTimestamps(normalized.timestamps);
-    container = struct();
-    container.first_unix_timestamp_ms = uint64(firstMs);
-    container.outer_sections_durations_ms = uint32(outerMs);
-    container.inner_sections_durations_ms = uint32(innerMs);
-    container.sections_sizes = uint32(sectionsSizes);
-
-    template = struct("int_values_container", [], "double_values_container", [], ...
-        "photoplethysmograph", [], "accelerometer", [], "electrocardiogram", []);
-    nSensors = numel(normalized.sensors);
-    sensors = repmat(template, nSensors, 1);
-    for idxSensor = 1:nSensors
-        sensor = normalized.sensors(idxSensor);
-        if isinteger(sensor.values)
-            sensors(idxSensor).int_values_container = struct("values", compressIntValues(sensor.values));
-        else
-            sensors(idxSensor).double_values_container = struct("values", sensor.values);
+    sensors = normalized.sensors;
+    for idxSensor = 1:numel(sensors)
+        if isinteger(sensors(idxSensor).values)
+            sensors(idxSensor).values = compressIntValues(sensors(idxSensor).values);
         end
-        sensors(idxSensor).photoplethysmograph = sensor.photoplethysmograph;
-        sensors(idxSensor).accelerometer = sensor.accelerometer;
-        sensors(idxSensor).electrocardiogram = sensor.electrocardiogram;
     end
 
-    dataPb = struct();
-    dataPb.metadata = metadata;
-    dataPb.compressed_timestamps_container = container;
-    dataPb.sensors = sensors;
+    compressed = struct();
+    compressed.metadata = metadata;
+    compressed.container = struct("firstMs", firstMs, "outerMs", outerMs, ...
+        "innerMs", innerMs, "sectionsSizes", sectionsSizes);
+    compressed.sensors = sensors;
+    dataPb = dataPbOut(compressed);
 end

@@ -1,5 +1,5 @@
 classdef JsonTest < matlab.unittest.TestCase
-    %JSONTEST  Tests of the decompressed JSON form.
+    %JSONTEST  Tests of the decompressed JSON form; CodecTest covers the compressed one.
     %
     %   The fixture dataWrite.pcore.json was written by the pcore library for
     %   TypeScript (pcore_ts, src/example/file) and belongs to the binary
@@ -111,12 +111,6 @@ classdef JsonTest < matlab.unittest.TestCase
             text = "{""timestamps"":[1],""sensors"":[{""valuesType"":""floatValuesContainer"",""values"":[1]}]}";
 
             testCase.verifyError(@() pcore.fromJson(text), "pcore:validation:invalidData");
-        end
-
-        function rejectsCompressedForm(testCase)
-            text = "{""compressedTimestampsContainer"":{""firstUnixTimestampMs"":""1""},""sensors"":[]}";
-
-            testCase.verifyError(@() pcore.fromJson(text), "pcore:json:compressedFormNotSupported");
         end
 
         function rejectsNonFiniteDouble(testCase)
