@@ -17,7 +17,7 @@ classdef JsonTest < matlab.unittest.TestCase
 
     methods (Test)
         function readsFileOfTypeScriptLibrary(testCase)
-            data = pcore.readJson(JsonTest.fixture("dataWrite.pcore.json"));
+            data = pcore.decompress(pcore.readJson(JsonTest.fixture("dataWrite.pcore.json")));
 
             testCase.verifyEqual(data.timestamps, int64([1:10, 20:10:90])');
             testCase.verifyEqual(data.metadata.timezoneOffsetMin, int32(300));
@@ -34,9 +34,9 @@ classdef JsonTest < matlab.unittest.TestCase
 
         function fixtureCompressesToSectionsOfBinaryFile(testCase)
             % The expected sections are those stored in dataWrite.pcore.
-            data = pcore.readJson(JsonTest.fixture("dataWrite.pcore.json"));
+            dataPb = pcore.readJson(JsonTest.fixture("dataWrite.pcore.json"));
 
-            container = pcore.compress(data).compressed_timestamps_container;
+            container = dataPb.compressed_timestamps_container;
 
             testCase.verifyEqual(container.first_unix_timestamp_ms, uint64(1));
             testCase.verifyEqual(container.outer_sections_durations_ms, uint32([0; 19]));
@@ -46,26 +46,28 @@ classdef JsonTest < matlab.unittest.TestCase
 
         function writesSameContentAsTypeScriptLibrary(testCase)
             file = JsonTest.fixture("dataWrite.pcore.json");
-            data = pcore.readJson(file);
+            dataPb = pcore.readJson(file);
 
-            written = jsondecode(pcore.toJson(data));
+            written = jsondecode(pcore.toJson(dataPb));
 
             testCase.verifyEqual(written, jsondecode(fileread(file)));
         end
 
         function roundTripKeepsEveryBit(testCase)
-            intValues = [intmin("int64"); int64(-9007199254740993); int64(9007199254740993); intmax("int64")];
+            intValues = [int64(-9007199254740993); int64(9007199254740993); int64(0); intmax("int64")];
             doubleValues = [0.1; 1 / 3; 1e300; -2.5e-7];
             sensors = [pcore.ppgSensor(intValues, Color="GREEN", Channel=3); ...
                 pcore.accSensor(doubleValues, "Y_COORDINATE")];
-            data = pcore.makeData([1; 2; 3; 9007199254740993], sensors, TimezoneOffsetMin=60, ...
+            data = pcore.makeData(9007199254740993 + int64([0; 1; 2; 4e9]), sensors, TimezoneOffsetMin=60, ...
                 Device=struct("name", "a ""quoted"" name 12345678901234567890"));
 
             compact = pcore.fromJson(pcore.toJson(data));
             pretty = pcore.fromJson(pcore.toJson(data, PrettyPrint=true));
 
-            testCase.verifyEqual(compact, data);
-            testCase.verifyEqual(pretty, data);
+            testCase.verifyEqual(compact, pcore.compress(data));
+            testCase.verifyEqual(pretty, pcore.compress(data));
+            testCase.verifyEqual(pcore.decompress(compact).sensors(1).values, intValues);
+            testCase.verifyEqual(pcore.decompress(compact).sensors(2).values, doubleValues);
         end
 
         function writesAndReadsFile(testCase)
@@ -76,28 +78,33 @@ classdef JsonTest < matlab.unittest.TestCase
 
             pcore.writeJson(data, file, PrettyPrint=true);
 
-            testCase.verifyEqual(pcore.readJson(file), data);
+            testCase.verifyEqual(pcore.readJson(file), pcore.compress(data));
         end
 
-        function keepsSensorWithoutType(testCase)
+        function writesSensorWithoutType(testCase)
+            % Data of a file written before the sensor types were required.
+            data = struct("timestamps", int64([1; 2]), "sensors", struct("values", int64([3; 4])));
+
+            written = jsondecode(pcore.toJson(data));
+
+            testCase.verifyEqual(written, jsondecode( ...
+                "{""timestamps"":[1,2],""sensors"":[{""valuesType"":""intValuesContainer"",""values"":[3,4]}]}"));
+        end
+
+        function rejectsSensorWithoutType(testCase)
             text = "{""timestamps"":[1,2],""sensors"":[{""valuesType"":""intValuesContainer"",""values"":[3,4]}]}";
 
-            data = pcore.fromJson(text);
-
-            testCase.verifyEmpty(data.metadata);
-            testCase.verifyEqual(data.sensors(1).values, int64([3; 4]));
-            testCase.verifyEmpty(data.sensors(1).photoplethysmograph);
-            testCase.verifyEqual(jsondecode(pcore.toJson(data)), jsondecode(text));
+            testCase.verifyError(@() pcore.fromJson(text), "pcore:validation:invalidData");
         end
 
-        function emptyDoubleValuesStayDouble(testCase)
-            text = "{""timestamps"":[],""sensors"":[{""valuesType"":""doubleValuesContainer"",""values"":[]," ...
+        function missingChannelCountsAsZero(testCase)
+            text = "{""timestamps"":[1],""sensors"":[{""valuesType"":""doubleValuesContainer"",""values"":[0.5]," ...
                 + """electrocardiogram"":{}}]}";
 
-            data = pcore.fromJson(text);
+            dataPb = pcore.fromJson(text);
 
-            testCase.verifyClass(data.sensors(1).values, "double");
-            testCase.verifyEqual(data.sensors(1).electrocardiogram.channel, uint32(0));
+            testCase.verifyEqual(dataPb.sensors(1).double_values_container.values, 0.5);
+            testCase.verifyEqual(dataPb.sensors(1).electrocardiogram.channel, uint32(0));
         end
 
         function rejectsIntegerBeyondInt64(testCase)

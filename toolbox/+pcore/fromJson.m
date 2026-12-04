@@ -1,35 +1,38 @@
-function data = fromJson(text, opts)
-    %FROMJSON  Read pcore data from JSON text.
+function dataPb = fromJson(text, opts)
+    %FROMJSON  Read compressed pcore data from JSON text.
     %
-    %   data = pcore.fromJson(text) reads either JSON form of pcore and returns
-    %   decompressed data, see pcore.decompress:
+    %   dataPb = pcore.fromJson(text) reads either JSON form of pcore and
+    %   returns valid compressed data: the Data message as a struct, see
+    %   pcore.compress. pcore.decompress converts it into timestamps and values.
     %
-    %   - The decompressed form written by pcore.toJson and by the pcore
-    %     libraries for TypeScript and C++. It is not validated against the
-    %     rules of the pcore specification; pcore.compress does that. A missing
-    %     channel counts as 0.
     %   - The JSON representation of compressed data that the pcore
     %     specification defines: the protobuf JSON format of the Data message,
     %     with everything that this format allows, e.g. numbers instead of
     %     strings for 64-bit integers and the field names of the proto file.
     %     It is validated like the content of a *.pcore file.
+    %   - The decompressed form written by pcore.toJson and by the pcore
+    %     libraries for TypeScript and C++. It is compressed, which validates
+    %     it, see pcore.compress. A missing channel counts as 0.
     %
-    %   dataPb = pcore.fromJson(text, Form="compressed") returns valid
-    %   compressed data instead: the Data message as a struct, see
-    %   pcore.compress. Text in the decompressed form is compressed for that.
+    %   dataPb = pcore.fromJson(text, MaxSizeInBytes=n) rejects text of more
+    %   than n bytes in UTF-8 with pcore:validation:invalidData before it is
+    %   parsed. Set it for text from a source you do not control. The default
+    %   is no limit.
     %
     %   64-bit integers are read without rounding. Text that is not JSON or has
-    %   neither form throws pcore:validation:invalidData.
+    %   neither form, and structurally inconsistent data throw
+    %   pcore:validation:invalidData; a value outside of its allowed range
+    %   throws pcore:validation:wrongValue.
     %
-    %   See also pcore.toJson, pcore.readJson.
+    %   See also pcore.toJson, pcore.readJson, pcore.decompress.
 
     arguments
         text (1,1) string
-        opts.Form (1,1) string {mustBeMember(opts.Form, ["decompressed", "compressed"])} = "decompressed"
+        opts.MaxSizeInBytes (1,1) double {mustBeNonnegative} = Inf
     end
 
     import pcore.compress
-    import pcore.decompress
+    import pcore.internal.checkSize
     import pcore.internal.getField
     import pcore.internal.isCompressedForm
     import pcore.internal.json.decode
@@ -44,6 +47,9 @@ function data = fromJson(text, opts)
     import pcore.internal.throwUndecodable
     import pcore.internal.validateCompressed
 
+    if isfinite(opts.MaxSizeInBytes)
+        checkSize(numel(unicode2native(text, "UTF-8")), opts.MaxSizeInBytes, "The JSON text");
+    end
     raw = decode(text);
     if ~(isstruct(raw) && isscalar(raw))
         throwInvalidData("The JSON text must hold one object.");
@@ -54,12 +60,7 @@ function data = fromJson(text, opts)
         catch cause
             throwUndecodable(cause, "The JSON text");
         end
-        if opts.Form == "compressed"
-            validateCompressed(normalizeDataPb(dataPb));
-            data = dataPb;
-        else
-            data = decompress(dataPb);
-        end
+        validateCompressed(normalizeDataPb(dataPb));
         return
     end
     if ~all(isfield(raw, ["timestamps", "sensors"]))
@@ -100,7 +101,5 @@ function data = fromJson(text, opts)
     data.metadata = metadataOut(metadataIn(getField(raw, "metadata")));
     data.timestamps = toInt64(raw.timestamps, "The timestamps");
     data.sensors = sensorsOut(normalizeSensors(rawSensors, "decompressed"));
-    if opts.Form == "compressed"
-        data = compress(data);
-    end
+    dataPb = compress(data);
 end

@@ -67,11 +67,13 @@ spec tests pass. `specVersionMatchesPinnedTag` keeps the two in sync.
 `normalizeDataPb`, `normalizeSensors`): fixed classes, columns, both spellings of field names
 accepted. Validation and compression only ever see the normalized form.
 
-**Forms at the API.** Functions that read (`read`, `decode`, `readJson`, `fromJson`) return
-decompressed data, or compressed data with `Form="compressed"`. Functions that write (`write`,
-`encode`, `writeJson`, `toJson`) accept both forms (`toDataPb`); the JSON writers take `Form` for
-the form they write. Whatever is read or written in the compressed form is validated with
-`validateCompressed`.
+**Forms at the API.** As in `pcore_ts` and `pcore_cpp`, everything that reads (`read`, `decode`,
+`readJson`, `fromJson`) returns validated compressed data (`dataPb`); decompressed JSON is
+compressed for that. `read` and `decode` have `Validate=false`, all four have `MaxSizeInBytes`.
+Everything that writes (`write`, `encode`, `writeJson`, `toJson`) takes `dataPb` only, validates
+it with `validateCompressed` and rejects decompressed data (`toDataPb`). The JSON writers take
+`Form` for the form they write. The one exception: `toJson` writes decompressed data in the
+decompressed form without validation, so that data of legacy files can be written.
 
 **Generated code.** `toolbox/+pcore/+pb` is the output of matlab-protobuf 1.0.0 for `pcore.proto`
 with `Namespace="pcore.pb"`: `buildtool generate` writes it again (needs the generator on the path
@@ -102,8 +104,6 @@ timestamps. `CompressionTest` compares it with the algorithm as written in the s
 
 - Unknown fields of a file (fields of a newer pcore.proto) are read, but not written back:
   writing goes through the normalized form, which does not carry them.
-- No limit for the size of a file and no reading without validation (`maxSizeInBytes` and
-  `validate: false` of `pcore_ts`); `pcore.pb.Data.decode` decodes without any check.
 - `pcore.write` does not restrict the permissions of a new file as `pcore_ts` does (0o600).
 - Not tested on R2022b, only on the release that is installed locally.
 

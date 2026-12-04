@@ -44,14 +44,19 @@ doubles. Integers compress much better; convert them with `int64` if they arrive
 ### Files
 
 ```matlab
-pcore.write(data, "recording.pcore");
-data = pcore.read("recording.pcore");
+pcore.write(pcore.compress(data), "recording.pcore");
+data = pcore.decompress(pcore.read("recording.pcore"));
 ```
 
-`pcore.write` compresses the data and `pcore.read` returns decompressed data; both validate
-according to the specification. `pcore.read(filename, Form="compressed")` returns the compressed
-data instead, e.g. for `pcore.inspect`. For content that is not in a file, `pcore.encode` and
+As in the pcore libraries for TypeScript and C++, files hold and return compressed data: the
+`Data` message of `pcore.proto` as a struct (`dataPb`). `pcore.read` and `pcore.write` validate it
+according to the specification. For content that is not in a file, `pcore.encode` and
 `pcore.decode` convert to and from the bytes of a `*.pcore` file (`uint8` row).
+
+| Option of `pcore.read` and `pcore.decode` | Meaning |
+|---|---|
+| `Validate=false` | return the decoded data without validating it, to examine a file that the validation rejects |
+| `MaxSizeInBytes=n` | reject larger input before it is read; set it for files from a source you do not control |
 
 ### Compress and decompress
 
@@ -90,24 +95,25 @@ variables follow this naming.
 ### JSON
 
 ```matlab
-pcore.writeJson(data, "recording.pcore.json", PrettyPrint=true);
-data = pcore.readJson("recording.pcore.json");
-text = pcore.toJson(data);
+pcore.writeJson(dataPb, "recording.pcore.json", PrettyPrint=true);
+dataPb = pcore.readJson("recording.pcore.json");
+text = pcore.toJson(dataPb);
 ```
 
-This is the decompressed JSON form that the pcore libraries for TypeScript and C++ also read and
-write. 64-bit integers and doubles are written and read without loss.
+This writes the decompressed JSON form that the pcore libraries for TypeScript and C++ also read
+and write. 64-bit integers and doubles are written and read without loss.
 
 `Form="compressed"` writes the JSON representation of compressed data that the specification
 defines, the [protobuf JSON format](https://protobuf.dev/programming-guides/json/) of the `Data`
 message, which every protobuf library reads with `pcore.proto`:
 
 ```matlab
-pcore.writeJson(data, "recording.json", Form="compressed");
+pcore.writeJson(dataPb, "recording.json", Form="compressed");
 ```
 
-`pcore.readJson` and `pcore.fromJson` read both forms and return decompressed data, or compressed
-data with `Form="compressed"`.
+`pcore.readJson` and `pcore.fromJson` read both forms and return valid compressed data, like
+`pcore.read`. `pcore.toJson` and `pcore.writeJson` also accept decompressed data for the
+decompressed form and write it without validation, e.g. data of old files without sensor types.
 
 ### Summary
 

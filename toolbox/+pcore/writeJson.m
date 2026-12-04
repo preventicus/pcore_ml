@@ -1,13 +1,16 @@
 function writeJson(data, filename, opts)
     %WRITEJSON  Write pcore data to a JSON file.
     %
-    %   pcore.writeJson(data, filename) writes the decompressed JSON form of
-    %   DATA as UTF-8 encoded file, see pcore.toJson. The usual file name
+    %   pcore.writeJson(dataPb, filename) writes the decompressed JSON form of
+    %   the compressed data DATAPB as UTF-8 encoded file, see pcore.toJson. The usual file name
     %   extension is .pcore.json.
     %
     %   pcore.writeJson(___, Form="compressed") writes the JSON representation
     %   of compressed data instead, the protobuf JSON format of the Data
     %   message.
+    %
+    %   For the decompressed form, decompressed data is accepted as well, see
+    %   pcore.toJson.
     %
     %   pcore.writeJson(___, PrettyPrint=true) adds line breaks and indentation.
     %

@@ -1,7 +1,7 @@
 function text = toJson(data, opts)
     %TOJSON  Write pcore data as JSON text.
     %
-    %   text = pcore.toJson(data) returns the decompressed JSON form that the
+    %   text = pcore.toJson(dataPb) returns the decompressed JSON form that the
     %   pcore libraries for TypeScript and C++ also read and write:
     %
     %     {"metadata": {...},
@@ -12,7 +12,7 @@ function text = toJson(data, opts)
     %   Timestamps and values are absolute. int64 values are written with all
     %   digits and double values so that they read back unchanged.
     %
-    %   text = pcore.toJson(data, Form="compressed") returns the JSON
+    %   text = pcore.toJson(dataPb, Form="compressed") returns the JSON
     %   representation of compressed data that the pcore specification defines:
     %   the protobuf JSON format of the Data message, which every protobuf
     %   library reads with pcore.proto. Enum values are written by name
@@ -27,13 +27,18 @@ function text = toJson(data, opts)
     %   indentation. In the decompressed form the number arrays stay on one
     %   line each.
     %
-    %   DATA is decompressed data (see pcore.makeData) or compressed data (the
-    %   Data message as a struct, see pcore.compress); it is converted to the
-    %   requested form, which validates it. Only decompressed data that is
-    %   written in the decompressed form is not validated against the rules of
-    %   the pcore specification, so that data of files written before the
-    %   channel fields existed can be written; non-finite double values are
-    %   still rejected, because JSON cannot hold them.
+    %   DATAPB is compressed data (the Data message as a struct, see
+    %   pcore.compress). It is validated according to the decompression rules
+    %   of the pcore specification; structurally inconsistent data throws
+    %   pcore:validation:invalidData, a value outside of its allowed range
+    %   throws pcore:validation:wrongValue.
+    %
+    %   text = pcore.toJson(data) also accepts decompressed data (see
+    %   pcore.makeData) for the decompressed form and writes it without
+    %   validating it against the rules of the pcore specification, so that
+    %   data of files written before the channel fields existed can be written.
+    %   Only non-finite double values are rejected, because JSON cannot hold
+    %   them. For the compressed form, compress the data with pcore.compress.
     %
     %   See also pcore.fromJson, pcore.writeJson.
 

@@ -17,21 +17,21 @@ classdef CodecTest < matlab.unittest.TestCase
 
     methods (Test)
         function readsFileOfTypeScriptLibrary(testCase)
-            data = pcore.read(CodecTest.fixture("dataWrite.pcore"));
+            dataPb = pcore.read(CodecTest.fixture("dataWrite.pcore"));
 
-            testCase.verifyEqual(data, pcore.readJson(CodecTest.fixture("dataWrite.pcore.json")));
+            testCase.verifyEqual(dataPb, pcore.readJson(CodecTest.fixture("dataWrite.pcore.json")));
         end
 
         function writesSameBytesAsTypeScriptLibrary(testCase)
-            data = pcore.readJson(CodecTest.fixture("dataWrite.pcore.json"));
+            dataPb = pcore.readJson(CodecTest.fixture("dataWrite.pcore.json"));
 
-            bytes = pcore.encode(data);
+            bytes = pcore.encode(dataPb);
 
             testCase.verifyEqual(bytes, CodecTest.fixtureBytes());
         end
 
-        function readsCompressedForm(testCase)
-            dataPb = pcore.read(CodecTest.fixture("dataWrite.pcore"), Form="compressed");
+        function readsDataMessageAsStruct(testCase)
+            dataPb = pcore.read(CodecTest.fixture("dataWrite.pcore"));
 
             container = dataPb.compressed_timestamps_container;
             testCase.verifyEqual(container.first_unix_timestamp_ms, uint64(1));
@@ -43,7 +43,7 @@ classdef CodecTest < matlab.unittest.TestCase
         function compressReturnsStructOfDecode(testCase)
             dataPb = pcore.compress(CodecTest.exampleData());
 
-            decoded = pcore.decode(pcore.encode(dataPb), Form="compressed");
+            decoded = pcore.decode(pcore.encode(dataPb));
 
             testCase.verifyEqual(decoded, dataPb);
         end
@@ -51,9 +51,8 @@ classdef CodecTest < matlab.unittest.TestCase
         function roundTripKeepsEveryBit(testCase)
             data = CodecTest.exampleData();
 
-            decoded = pcore.decode(pcore.encode(data));
+            decoded = pcore.decompress(pcore.decode(pcore.encode(pcore.compress(data))));
 
-            testCase.verifyEqual(decoded, pcore.decompress(pcore.compress(data)));
             testCase.verifyEqual(decoded.timestamps, data.timestamps);
             testCase.verifyEqual(decoded.sensors(1).values, data.sensors(1).values);
             testCase.verifyEqual(decoded.sensors(2).values, data.sensors(2).values);
@@ -65,10 +64,10 @@ classdef CodecTest < matlab.unittest.TestCase
             file = fullfile(folder.Folder, "data.pcore");
             data = CodecTest.exampleData();
 
-            pcore.write(data, file);
+            pcore.write(pcore.compress(data), file);
             pcore.write(pcore.compress(data), file);
 
-            testCase.verifyEqual(pcore.read(file), pcore.decompress(pcore.compress(data)));
+            testCase.verifyEqual(pcore.read(file), pcore.compress(data));
             testCase.verifyEqual(string({dir(folder.Folder).name}), [".", "..", "data.pcore"]);
         end
 
@@ -79,11 +78,24 @@ classdef CodecTest < matlab.unittest.TestCase
             dataPb.sensors = struct("intValuesContainer", struct("values", [5; 2]), ...
                 "electrocardiogram", struct("channel", 1));
 
-            data = pcore.decode(pcore.encode(dataPb));
+            data = pcore.decompress(pcore.decode(pcore.encode(dataPb)));
 
             testCase.verifyEqual(data.timestamps, int64([1000; 1010]));
             testCase.verifyEqual(data.sensors(1).values, int64([5; 7]));
             testCase.verifyEqual(data.sensors(1).electrocardiogram.channel, uint32(1));
+        end
+
+        function rejectsDecompressedDataWhenWriting(testCase)
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            file = fullfile(folder.Folder, "data.pcore");
+            data = CodecTest.exampleData();
+
+            testCase.verifyError(@() pcore.encode(data), "pcore:validation:invalidData");
+            testCase.verifyError(@() pcore.write(data, file), "pcore:validation:invalidData");
+            testCase.verifyError(@() pcore.toJson(data, Form="compressed"), "pcore:validation:invalidData");
+            testCase.verifyError(@() pcore.writeJson(data, file, Form="compressed"), "pcore:validation:invalidData");
+            testCase.verifyFalse(isfile(file));
         end
 
         function rejectsTruncatedBytes(testCase)
@@ -109,14 +121,47 @@ classdef CodecTest < matlab.unittest.TestCase
             bytes = pcore.pb.Data.encode(dataPb);
 
             testCase.verifyError(@() pcore.decode(bytes), "pcore:validation:wrongValue");
-            testCase.verifyError(@() pcore.decode(bytes, Form="compressed"), "pcore:validation:wrongValue");
+        end
+
+        function readsInvalidDataWithoutValidation(testCase)
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            file = fullfile(folder.Folder, "invalid.pcore");
+            dataPb = pcore.compress(CodecTest.exampleData());
+            dataPb.metadata.timezone_offset_min = int32(900);
+            bytes = pcore.pb.Data.encode(dataPb);
+            fileId = fopen(file, "w");
+            fwrite(fileId, bytes, "uint8");
+            fclose(fileId);
+
+            testCase.verifyError(@() pcore.read(file), "pcore:validation:wrongValue");
+            testCase.verifyEqual(pcore.read(file, Validate=false), dataPb);
+            testCase.verifyEqual(pcore.decode(bytes, Validate=false), dataPb);
+        end
+
+        function rejectsInputBeyondMaxSize(testCase)
+            file = CodecTest.fixture("dataWrite.pcore");
+            jsonFile = CodecTest.fixture("dataWrite.pcore.json");
+            bytes = CodecTest.fixtureBytes();
+            nBytes = numel(bytes);
+            text = "{""timestamps"":[1],""sensors"":[{""valuesType"":""intValuesContainer""," ...
+                + """values"":[1],""electrocardiogram"":{""channel"":1}}],""ä"":0}";
+
+            testCase.verifyEqual(pcore.read(file, MaxSizeInBytes=nBytes), pcore.decode(bytes, MaxSizeInBytes=nBytes));
+            testCase.verifyError(@() pcore.read(file, MaxSizeInBytes=nBytes - 1), "pcore:validation:invalidData");
+            testCase.verifyError(@() pcore.decode(bytes, MaxSizeInBytes=nBytes - 1), "pcore:validation:invalidData");
+            testCase.verifyError(@() pcore.readJson(jsonFile, MaxSizeInBytes=100), "pcore:validation:invalidData");
+            % The limit counts the bytes of UTF-8, in which "ä" takes two.
+            testCase.verifyError(@() pcore.fromJson(text, MaxSizeInBytes=strlength(text)), ...
+                "pcore:validation:invalidData");
+            testCase.verifyClass(pcore.fromJson(text, MaxSizeInBytes=strlength(text) + 1), "struct");
         end
 
         function writesCompressedJsonOfSpecification(testCase)
             % The example of the JSON representation in the pcore specification.
             data = pcore.makeData([1000; 1010], pcore.ecgSensor(int64([5; 7]), Channel=1));
 
-            written = jsondecode(pcore.toJson(data, Form="compressed"));
+            written = jsondecode(pcore.toJson(pcore.compress(data), Form="compressed"));
 
             testCase.verifyEqual(written.sensors, struct( ...
                 "intValuesContainer", struct("values", {{'5'; '2'}}), ...
@@ -126,9 +171,9 @@ classdef CodecTest < matlab.unittest.TestCase
 
         function compressedJsonRoundTripKeepsEveryBit(testCase)
             data = CodecTest.exampleData();
-            expected = pcore.decompress(pcore.compress(data));
+            expected = pcore.compress(data);
 
-            compact = pcore.fromJson(pcore.toJson(data, Form="compressed"));
+            compact = pcore.fromJson(pcore.toJson(pcore.compress(data), Form="compressed"));
             pretty = pcore.fromJson(pcore.toJson(pcore.compress(data), Form="compressed", PrettyPrint=true));
 
             testCase.verifyEqual(compact, expected);
@@ -143,7 +188,7 @@ classdef CodecTest < matlab.unittest.TestCase
                 + """sections_sizes"":[2]},""sensors"":[{""int_values_container"":{""values"":[5,""2""]}," ...
                 + """photoplethysmograph"":{""color"":1}}]}";
 
-            data = pcore.fromJson(text);
+            data = pcore.decompress(pcore.fromJson(text));
 
             testCase.verifyEqual(data.timestamps, int64([1000; 1010]));
             testCase.verifyEqual(data.sensors(1).values, int64([5; 7]));
@@ -154,8 +199,8 @@ classdef CodecTest < matlab.unittest.TestCase
             data = CodecTest.exampleData();
             dataPb = pcore.compress(data);
 
-            fromDecompressed = pcore.fromJson(pcore.toJson(data), Form="compressed");
-            fromCompressed = pcore.fromJson(pcore.toJson(dataPb, Form="compressed"), Form="compressed");
+            fromDecompressed = pcore.fromJson(pcore.toJson(data));
+            fromCompressed = pcore.fromJson(pcore.toJson(dataPb, Form="compressed"));
             decompressedText = pcore.toJson(dataPb);
 
             testCase.verifyEqual(fromDecompressed, dataPb);
@@ -169,9 +214,9 @@ classdef CodecTest < matlab.unittest.TestCase
             file = fullfile(folder.Folder, "data.json");
             data = CodecTest.exampleData();
 
-            pcore.writeJson(data, file, Form="compressed", PrettyPrint=true);
+            pcore.writeJson(pcore.compress(data), file, Form="compressed", PrettyPrint=true);
 
-            testCase.verifyEqual(pcore.readJson(file, Form="compressed"), pcore.compress(data));
+            testCase.verifyEqual(pcore.readJson(file), pcore.compress(data));
         end
 
         function rejectsInvalidCompressedJson(testCase)
