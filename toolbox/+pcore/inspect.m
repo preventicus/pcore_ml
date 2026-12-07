@@ -3,8 +3,12 @@ function info = inspect(data)
     %
     %   info = pcore.inspect(data) returns a struct with the fields
     %     firstUnixTimestampMs  first timestamp (int64), 0 if there is none
-    %     lastUnixTimestampMs   last timestamp (int64), 0 if there is none
-    %     firstTime, lastTime   the same as datetime in UTC, NaT if there is none
+    %     lastUnixTimestampMs   last timestamp (int64). Without timestamps, and
+    %                           for compressed data with inconsistent sections,
+    %                           it is the first timestamp.
+    %     firstTime, lastTime   the same as datetime in UTC. NaT if there is none
+    %                           or if it is more than 2^53 ms (about 285000
+    %                           years) away from 1970.
     %     nSections             number of sections of constant sampling interval
     %     nElements             number of timestamps, i.e. values per sensor
     %     sensorNames           string column with a short name per sensor, e.g.
@@ -13,7 +17,8 @@ function info = inspect(data)
     %   DATA is compressed data (the Data message as a struct, see
     %   pcore.compress) or decompressed data (see pcore.makeData). The data is
     %   not validated; call pcore.validate first if it comes from an untrusted
-    %   source.
+    %   source. A timestamp of invalid data that does not fit into int64 is
+    %   shown as intmax("int64").
     %
     %   See also pcore.validate, pcore.decompress.
 
@@ -35,7 +40,9 @@ function info = inspect(data)
             innerMs = zeros(0, 1, "int64");
             sectionsSizes = zeros(0, 1, "int64");
         else
-            firstMs = normalized.container.firstMs;
+            % int64 saturates, so a first timestamp beyond int64 of invalid
+            % data is shown as the largest int64 instead of stopping here.
+            firstMs = int64(normalized.container.firstMs);
             outerMs = normalized.container.outerMs;
             innerMs = normalized.container.innerMs;
             sectionsSizes = normalized.container.sectionsSizes;
@@ -75,6 +82,13 @@ function time = toTime(unixTimestampMs)
         unixTimestampMs (1,1) int64
     end
 
+    % Releases before R2024 throw for more milliseconds than a double counts
+    % exactly, about 285000 years. No recording is that far from 1970, so
+    % such a timestamp has no time in any release.
+    if abs(unixTimestampMs) > int64(flintmax)
+        time = NaT(TimeZone="UTC");
+        return
+    end
     time = datetime(unixTimestampMs, ConvertFrom="epochtime", TicksPerSecond=1000, TimeZone="UTC", ...
         Format="yyyy-MM-dd HH:mm:ss.SSS");
 end

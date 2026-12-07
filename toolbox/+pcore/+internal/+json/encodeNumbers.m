@@ -19,9 +19,13 @@ function text = encodeNumbers(values)
         list = sprintf("%d,", values);
         text = "[" + extractBefore(list, strlength(list)) + "]";
     else
-        texts = compose("%.15g", values);
-        isInexact = double(texts) ~= values;
-        texts(isInexact) = compose("%.17g", values(isInexact));
-        text = "[" + join(texts, ",") + "]";
+        % One call of sprintf and one of sscanf for all values, like above.
+        list = sprintf("%.15g,", values);
+        isInexact = sscanf(list, "%f,") ~= values;
+        if any(isInexact)
+            % The precision is an argument of every value: 15 or 17 digits.
+            list = sprintf("%.*g,", [15 + 2 * isInexact, values]');
+        end
+        text = "[" + extractBefore(list, strlength(list)) + "]";
     end
 end

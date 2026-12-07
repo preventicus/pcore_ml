@@ -1,13 +1,20 @@
-function validateCompressed(data)
+function decompressedValues = validateCompressed(data)
     %VALIDATECOMPRESSED  Check whether compressed data may be decompressed.
     %
-    %   validateCompressed(data) checks the twelve decompression rules of the
-    %   pcore specification in their listed order. DATA must be normalized by
-    %   normalizeDataPb. Structural problems throw pcore:validation:invalidData,
-    %   values outside of their range throw pcore:validation:wrongValue.
+    %   validateCompressed(data) checks the version rule and then the twelve
+    %   decompression rules of the pcore specification in their listed order.
+    %   DATA must be normalized by normalizeDataPb. Data that needs another
+    %   version throws pcore:validation:unsupportedVersion, structural problems
+    %   throw pcore:validation:invalidData, values outside of their range throw
+    %   pcore:validation:wrongValue.
     %
     %   In addition to the specification, the last timestamp must fit into
     %   int64 (checked after rule 7), because timestamps are handled as int64.
+    %
+    %   decompressedValues = validateCompressed(data) also returns what rule 8
+    %   had to compute, so that pcore.decompress does not compute it again: a
+    %   cell column with the decompressed values of every sensor with integer
+    %   values ([] for the others).
     %
     %   See also pcore.internal.validateDecompressed, pcore.internal.normalizeDataPb.
 
@@ -20,6 +27,11 @@ function validateCompressed(data)
     import pcore.internal.throwWrongValue
     import pcore.internal.validateSensorTypes
     import pcore.internal.validateTimezoneOffset
+    import pcore.internal.validateVersion
+
+    % Version rule: checked first, because data of a newer version may violate
+    % the rules below on purpose.
+    validateVersion(data.metadata, "decompress");
 
     container = data.container;
     sensors = data.sensors;
@@ -79,16 +91,21 @@ function validateCompressed(data)
         throwInvalidData("inner_sections_durations_ms must be 0 exactly for sections with a single timestamp.");
     end
 
-    % Not part of the specification: a saturated sum marks a timestamp beyond int64.
-    lastMs = container.firstMs + sum(outerMs, "native") + (sectionsSizes(end) - 1) * innerMs(end);
-    if lastMs == intmax("int64")
+    % Not part of the specification. The sum is formed in uint64, because int64
+    % saturates exactly at the largest timestamp, which is valid. All terms are
+    % at least 0 and the product is below 2^64; a sum that saturates at
+    % intmax("uint64") is beyond int64 as well.
+    lastMs = container.firstMs + sum(uint64(outerMs), "native") ...
+        + uint64(sectionsSizes(end) - 1) * uint64(innerMs(end));
+    if lastMs > uint64(intmax("int64"))
         throwWrongValue("The last timestamp does not fit into int64.");
     end
 
     % Rule 8
+    decompressedValues = cell(nSensors, 1);
     for idxSensor = 1:nSensors
         if isinteger(sensors(idxSensor).values)
-            [~, hasOverflow] = decompressIntValues(sensors(idxSensor).values);
+            [decompressedValues{idxSensor}, hasOverflow] = decompressIntValues(sensors(idxSensor).values);
             if hasOverflow
                 throwWrongValue("A decompressed value of sensor %d does not fit into int64.", idxSensor);
             end

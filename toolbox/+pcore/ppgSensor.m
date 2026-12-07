@@ -29,7 +29,11 @@ function sensor = ppgSensor(values, opts)
 
     raw = struct();
     raw.values = values;
-    raw.photoplethysmograph = struct("color", opts.Color, "wavelengthNm", opts.WavelengthNm, ...
-        "channel", opts.Channel);
+    % The fields are assigned one by one: struct("field", value) would create
+    % a struct array, or none at all, for a value that is a cell array.
+    raw.photoplethysmograph = struct();
+    raw.photoplethysmograph.color = opts.Color;
+    raw.photoplethysmograph.wavelengthNm = opts.WavelengthNm;
+    raw.photoplethysmograph.channel = opts.Channel;
     sensor = sensorsOut(normalizeSensors({raw}, "decompressed"));
 end

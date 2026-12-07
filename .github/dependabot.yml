@@ -1,0 +1,10 @@
+# The actions of the workflows are pinned to commits, so they do not update
+# themselves. Dependabot proposes newer versions as pull requests.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/setup
+    schedule:
+      interval: monthly

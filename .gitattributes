@@ -1,0 +1,2 @@
+# The fixtures are compared byte by byte, so no line ending may be converted.
+*.pcore binary

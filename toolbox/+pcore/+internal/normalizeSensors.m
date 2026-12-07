@@ -156,25 +156,25 @@ function normalized = setSensorType(normalized, sensor, idxSensor)
         if ~isempty(wavelengthNm) && ~isempty(color)
             throwInvalidData("The photoplethysmograph of sensor %d has a color and a wavelength.", idxSensor);
         end
-        type = struct("wavelength_nm", [], "color", [], "channel", []);
-        type.wavelength_nm = scalarInteger(wavelengthNm, "uint32", "wavelength_nm", []);
+        sensorType = struct("wavelength_nm", [], "color", [], "channel", []);
+        sensorType.wavelength_nm = scalarInteger(wavelengthNm, "uint32", "wavelength_nm", []);
         if ~isempty(color)
-            type.color = enumNumber("color", color);
+            sensorType.color = enumNumber("color", color);
         end
-        type.channel = scalarInteger(getField(ppg, "channel"), "uint32", "channel", 0);
-        normalized.photoplethysmograph = type;
+        sensorType.channel = scalarInteger(getField(ppg, "channel"), "uint32", "channel", 0);
+        normalized.photoplethysmograph = sensorType;
     elseif isTypeSet(2)
-        type = struct("type", int32(0), "channel", []);
+        sensorType = struct("type", int32(0), "channel", []);
         accelerometerType = getField(acc, "type");
         if ~isempty(accelerometerType)
-            type.type = enumNumber("accelerometerType", accelerometerType);
+            sensorType.type = enumNumber("accelerometerType", accelerometerType);
         end
-        type.channel = scalarInteger(getField(acc, "channel"), "uint32", "channel", 0);
-        normalized.accelerometer = type;
+        sensorType.channel = scalarInteger(getField(acc, "channel"), "uint32", "channel", 0);
+        normalized.accelerometer = sensorType;
     elseif isTypeSet(3)
-        type = struct("channel", []);
-        type.channel = scalarInteger(getField(ecg, "channel"), "uint32", "channel", 0);
-        normalized.electrocardiogram = type;
+        sensorType = struct("channel", []);
+        sensorType.channel = scalarInteger(getField(ecg, "channel"), "uint32", "channel", 0);
+        normalized.electrocardiogram = sensorType;
     end
 end
 

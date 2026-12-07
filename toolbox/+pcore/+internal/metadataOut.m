@@ -26,4 +26,5 @@ function metadata = metadataOut(metadataPb)
         device.firmwareVersion = metadataPb.device.firmware_version;
         metadata.device = device;
     end
+    metadata.minReaderVersion = metadataPb.min_reader_version;
 end

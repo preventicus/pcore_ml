@@ -21,6 +21,9 @@ function sensor = ecgSensor(values, opts)
 
     raw = struct();
     raw.values = values;
-    raw.electrocardiogram = struct("channel", opts.Channel);
+    % The fields are assigned one by one: struct("field", value) would create
+    % a struct array, or none at all, for a value that is a cell array.
+    raw.electrocardiogram = struct();
+    raw.electrocardiogram.channel = opts.Channel;
     sensor = sensorsOut(normalizeSensors({raw}, "decompressed"));
 end

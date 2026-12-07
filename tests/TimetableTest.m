@@ -1,17 +1,78 @@
-classdef TimetableTest < matlab.unittest.TestCase
+classdef TimetableTest < PcoreTestCase
     %TIMETABLETEST  Tests of the conversion between pcore data and timetables.
     %
     %   All comparisons are exact, because pcore is a lossless format.
 
-    methods (TestClassSetup)
-        function addToolboxToPath(testCase)
-            import matlab.unittest.fixtures.PathFixture
-            projectFolder = fileparts(fileparts(mfilename("fullpath")));
-            testCase.applyFixture(PathFixture(fullfile(projectFolder, "toolbox")));
+    properties (TestParameter)
+        % Offsets of the recording and the time zone they stand for, used in
+        % pairs. Between -59 and -1 minutes the hours are 0.
+        OffsetMin = {0, 30, -30, -1, -59, -60, 840, -720}
+        % Parts of a millisecond that are information and must not be rounded.
+        FractionMs = {0.5, 0.25, -0.4, 0.002}
+        TimeZone = {"+00:00", "+00:30", "-00:30", "-00:01", "-00:59", "-01:00", "+14:00", "-12:00"}
+    end
+
+    methods (Test, ParameterCombination = "sequential")
+        function writesTimeZoneOfEveryOffset(testCase, OffsetMin, TimeZone) %#ok<naming.variable.casing> must match the name of the TestParameter property
+            data = pcore.makeData([1; 2; 3], pcore.ecgSensor(int64([5; 6; 7])), TimezoneOffsetMin=OffsetMin);
+
+            sensorTable = pcore.toTimetable(data, TimeZone="recording");
+
+            testCase.verifyEqual(string(sensorTable.Properties.RowTimes.TimeZone), TimeZone);
+            testCase.verifyEqual(pcore.fromTimetable(sensorTable), data);
         end
     end
 
     methods (Test)
+        function roundsNoiseOfDatetimeArithmetic(testCase)
+            % Adding seconds as doubles misses whole milliseconds by picoseconds.
+            start = datetime(2024, 1, 1, TimeZone="UTC");
+            time = start + seconds(0.01 * (0:9999)');
+            expected = convertTo(start, "epochtime", TicksPerSecond=1000) + int64(10 * (0:9999)');
+            sensorTable = timetable(time, int64((1:10000)'), VariableNames="ecg_0");
+            % The test needs times that are off; otherwise it would show nothing.
+            testCase.assumeTrue(any(time ~= start + milliseconds(10 * (0:9999)')));
+
+            testCase.verifyEqual(pcore.fromTimetable(sensorTable).timestamps, expected);
+            testCase.verifyEqual(pcore.makeData(time, pcore.ecgSensor(int64((1:10000)'))).timestamps, expected);
+            testCase.verifyEqual(pcore.makeData(time - seconds(1e-9), pcore.ecgSensor(int64((1:10000)'))).timestamps, ...
+                expected);
+        end
+
+        function rejectsFractionOfMillisecond(testCase, FractionMs) %#ok<naming.variable.casing> must match the name of the TestParameter property
+            % pcore is lossless, so a real fraction is not rounded away.
+            time = datetime(2024, 1, 1) + milliseconds([0; 10 + FractionMs; 20]);
+            sensorTable = timetable(time, int64([1; 2; 3]), VariableNames="ecg_0");
+            % The zone is set on the datetime itself: R2022b does not take it
+            % through the properties of the timetable.
+            zonedTime = time;
+            zonedTime.TimeZone = "Europe/Berlin";
+            zoned = timetable(zonedTime, int64([1; 2; 3]), VariableNames="ecg_0");
+            sensor = pcore.ecgSensor(int64([1; 2; 3]));
+
+            testCase.verifyError(@() pcore.fromTimetable(sensorTable), "pcore:validation:wrongValue");
+            testCase.verifyError(@() pcore.fromTimetable(zoned), "pcore:validation:wrongValue");
+            testCase.verifyError(@() pcore.makeData(time, sensor), "pcore:validation:wrongValue");
+        end
+
+        function rejectsTimestampsBeyondDatetime(testCase)
+            % Valid pcore data, but older releases have no datetime for it.
+            timestamps = int64(flintmax) + int64([1; 2; 3]);
+            data = pcore.makeData(timestamps, pcore.ecgSensor(int64([5; 6; 7])));
+
+            testCase.verifyError(@() pcore.toTimetable(data), "pcore:validation:wrongValue");
+            testCase.verifyTrue(isnat(pcore.inspect(data).firstTime));
+            testCase.verifyEqual(pcore.inspect(data).firstUnixTimestampMs, timestamps(1));
+        end
+
+        function rejectsCompressedData(testCase)
+            % A forgotten pcore.decompress must not end in an empty timetable.
+            dataPb = pcore.compress(pcore.makeData([1; 2; 3], pcore.ecgSensor(int64([5; 6; 7]))));
+
+            testCase.verifyError(@() pcore.toTimetable(dataPb), "pcore:validation:invalidData");
+            testCase.verifyError(@() pcore.compress(dataPb), "pcore:validation:invalidData");
+        end
+
         function hasOneVariablePerSensor(testCase)
             data = TimetableTest.exampleData();
 

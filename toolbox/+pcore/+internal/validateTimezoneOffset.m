@@ -17,6 +17,6 @@ function validateTimezoneOffset(metadataPb)
     end
     offsetMin = metadataPb.timezone_offset_min;
     if offsetMin < -720 || offsetMin > 840
-        throwWrongValue("timezone_offset_min is %d, but must be between -720 and 840.", offsetMin);
+        throwWrongValue("timezone_offset_min must be between -720 and 840.");
     end
 end

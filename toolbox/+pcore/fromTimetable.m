@@ -3,7 +3,10 @@ function data = fromTimetable(sensorTable, opts)
     %
     %   data = pcore.fromTimetable(sensorTable) returns decompressed data for
     %   pcore.compress and pcore.toJson. The row times must be datetime values
-    %   on a millisecond grid; row times without time zone count as UTC. Every
+    %   on a millisecond grid; row times without time zone count as UTC. A row
+    %   time that is more than one microsecond away from a whole millisecond
+    %   throws pcore:validation:wrongValue; smaller deviations, as datetime
+    %   arithmetic produces them, are rounded. Every
     %   variable must be a numeric column and becomes one sensor.
     %
     %   The sensor type of a variable is taken from the custom property
@@ -30,31 +33,19 @@ function data = fromTimetable(sensorTable, opts)
         opts.Device = []
     end
 
+    import pcore.internal.datetimeToMs
     import pcore.internal.metadataIn
     import pcore.internal.metadataOut
     import pcore.internal.normalizeSensors
     import pcore.internal.sensorFromName
     import pcore.internal.sensorsOut
     import pcore.internal.throwInvalidData
-    import pcore.internal.throwWrongValue
 
     time = sensorTable.Properties.RowTimes;
     if ~isdatetime(time)
         throwInvalidData("The row times of the timetable must be datetime values.");
     end
-    if any(isnat(time))
-        throwInvalidData("The row times must not contain NaT.");
-    end
-    timestamps = convertTo(time, "epochtime", "TicksPerSecond", 1000);
-    % The epoch is interpreted in the given time zone, so zoned row times are
-    % compared with a UTC value and row times without time zone with one without.
-    restored = datetime(timestamps, ConvertFrom="epochtime", TicksPerSecond=1000);
-    if time.TimeZone ~= ""
-        restored.TimeZone = "UTC";
-    end
-    if any(restored ~= time)
-        throwWrongValue("The row times must be whole milliseconds.");
-    end
+    timestamps = datetimeToMs(time, "The row times");
 
     customProperties = sensorTable.Properties.CustomProperties;
     nSensors = width(sensorTable);

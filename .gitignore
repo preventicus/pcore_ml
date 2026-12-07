@@ -3,3 +3,4 @@ build/
 *.mltbx
 .DS_Store
 .buildtool/
+release/

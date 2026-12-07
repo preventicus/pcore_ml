@@ -19,6 +19,7 @@ function normalized = normalizeData(data)
     end
 
     import pcore.internal.castInteger
+    import pcore.internal.datetimeToMs
     import pcore.internal.getField
     import pcore.internal.metadataIn
     import pcore.internal.normalizeSensors
@@ -33,10 +34,7 @@ function normalized = normalizeData(data)
     elseif ~isvector(timestamps)
         throwInvalidData("The timestamps must be a vector.");
     elseif isdatetime(timestamps)
-        if any(isnat(timestamps))
-            throwInvalidData("The timestamps must not contain NaT.");
-        end
-        timestamps = convertTo(timestamps(:), "epochtime", "TicksPerSecond", 1000);
+        timestamps = datetimeToMs(timestamps, "The timestamps");
     else
         timestamps = castInteger(timestamps(:), "int64", "The timestamps");
     end

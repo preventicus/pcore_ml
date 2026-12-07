@@ -51,7 +51,7 @@ function value = scalarToInt64(decoded, name)
         value = sscanf(digits, "%ld");
         % sscanf saturates, so the number must read back unchanged.
         if ~isscalar(value) || compose("%d", value) ~= digits
-            throwWrongValue("%s contains %s, which does not fit into int64.", name, digits);
+            throwWrongValue("%s contains an integer that does not fit into int64.", name);
         end
     else
         throwWrongValue("%s must only contain integers.", name);

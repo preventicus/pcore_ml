@@ -3,7 +3,11 @@ function data = makeData(timestamps, sensors, opts)
     %
     %   data = pcore.makeData(timestamps, sensors) returns the struct that
     %   pcore.compress, pcore.toJson and pcore.toTimetable expect. TIMESTAMPS
-    %   are Unix timestamps in milliseconds (UTC) or datetime values. SENSORS
+    %   are Unix timestamps in milliseconds (UTC) or datetime values on a
+    %   millisecond grid: a datetime value that is more than one microsecond
+    %   away from a whole millisecond throws pcore:validation:wrongValue,
+    %   smaller deviations, as datetime arithmetic produces them, are rounded.
+    %   datetime values without time zone count as UTC. SENSORS
     %   is a struct array or a cell array of sensors created with
     %   pcore.ppgSensor, pcore.accSensor or pcore.ecgSensor. Every sensor needs
     %   one value per timestamp.
@@ -33,13 +37,16 @@ function data = makeData(timestamps, sensors, opts)
         opts.Device = []
     end
 
-    import pcore.internal.metadataIn
     import pcore.internal.metadataOut
     import pcore.internal.normalizeData
     import pcore.internal.sensorsOut
 
     raw = struct();
-    raw.metadata = struct("timezoneOffsetMin", opts.TimezoneOffsetMin, "device", opts.Device);
+    % The fields are assigned one by one: struct("field", value) would create
+    % a struct array, or none at all, for a value that is a cell array.
+    raw.metadata = struct();
+    raw.metadata.timezoneOffsetMin = opts.TimezoneOffsetMin;
+    raw.metadata.device = opts.Device;
     raw.timestamps = timestamps;
     raw.sensors = sensors;
     normalized = normalizeData(raw);

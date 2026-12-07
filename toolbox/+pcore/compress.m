@@ -5,7 +5,8 @@ function dataPb = compress(data)
     %   compression rules of the pcore specification and returns the compressed
     %   Data message as a struct with the field names of pcore.proto:
     %
-    %     metadata                         timezone_offset_min, pcore_version, device
+    %     metadata                         timezone_offset_min, pcore_version, device,
+    %                                      min_reader_version
     %     compressed_timestamps_container  first_unix_timestamp_ms (uint64),
     %                                      outer_sections_durations_ms,
     %                                      inner_sections_durations_ms,
@@ -18,66 +19,70 @@ function dataPb = compress(data)
     %
     %   Fields that are not set are []. Enums are int32 numbers. Integer values
     %   are stored as differences to their predecessor, double values as they
-    %   are. metadata.pcore_version is set to pcore.specVersion.
+    %   are. Whatever DATA contains there, metadata.pcore_version is set to
+    %   pcore.specVersion and metadata.min_reader_version to the oldest version
+    %   whose libraries read the result (2.1.0). Every message
+    %   also has the field unknownFields of the generated protobuf code, so the
+    %   struct equals the one that pcore.decode reads from a file.
     %
     %   DATA is a struct as returned by pcore.makeData or pcore.decompress. A
     %   sensor holds integer values if its values have an integer class and
     %   double values if they have a floating-point class.
     %
-    %   Structurally inconsistent data throws pcore:validation:invalidData, a
-    %   value outside of its allowed range throws pcore:validation:wrongValue.
+    %   Data whose metadata.pcoreVersion has another major number or a higher
+    %   minor number than pcore.specVersion throws
+    %   pcore:validation:unsupportedVersion, before anything else is checked:
+    %   data of a newer version can be read, but only a library of that
+    %   version saves it again. A version that is missing or 0.0.0 counts as
+    %   2.0.0. Structurally inconsistent data, and data that is compressed
+    %   already, throws pcore:validation:invalidData, a value outside of its
+    %   allowed range throws pcore:validation:wrongValue.
     %
     %   Example
     %     sensor = pcore.ppgSensor(int64([38763; 38771; 38780]), Color="GREEN");
     %     data = pcore.makeData([1675732789987; 1675732790027; 1675732790067], sensor);
     %     dataPb = pcore.compress(data);
     %
-    %   See also pcore.decompress, pcore.makeData, pcore.validate.
+    %   See also pcore.decompress, pcore.write, pcore.makeData, pcore.validate.
 
     arguments
         data (1,1) struct
     end
 
-    import pcore.internal.compressIntValues
-    import pcore.internal.compressTimestamps
+    import pcore.internal.dataPbOut
+    import pcore.internal.isCompressedForm
+    import pcore.internal.minReaderVersion
     import pcore.internal.normalizeData
+    import pcore.internal.throwInvalidData
     import pcore.internal.validateDecompressed
     import pcore.specVersion
 
+    if isCompressedForm(data)
+        throwInvalidData("The data must be decompressed data. Convert compressed data with pcore.decompress first.");
+    end
     normalized = normalizeData(data);
-    validateDecompressed(normalized);
+    % Rules 5 and 6 need the compressed timestamps and values, so the
+    % validation returns them instead of computing them a second time here.
+    [container, compressedValues] = validateDecompressed(normalized);
 
     metadata = normalized.metadata;
     if isempty(metadata)
-        metadata = struct("timezone_offset_min", int32(0), "pcore_version", [], "device", []);
+        metadata = struct("timezone_offset_min", int32(0), "pcore_version", [], "device", [], ...
+            "min_reader_version", []);
     end
     metadata.pcore_version = specVersion();
+    metadata.min_reader_version = minReaderVersion();
 
-    [firstMs, outerMs, innerMs, sectionsSizes] = compressTimestamps(normalized.timestamps);
-    container = struct();
-    container.first_unix_timestamp_ms = uint64(firstMs);
-    container.outer_sections_durations_ms = uint32(outerMs);
-    container.inner_sections_durations_ms = uint32(innerMs);
-    container.sections_sizes = uint32(sectionsSizes);
-
-    template = struct("int_values_container", [], "double_values_container", [], ...
-        "photoplethysmograph", [], "accelerometer", [], "electrocardiogram", []);
-    nSensors = numel(normalized.sensors);
-    sensors = repmat(template, nSensors, 1);
-    for idxSensor = 1:nSensors
-        sensor = normalized.sensors(idxSensor);
-        if isinteger(sensor.values)
-            sensors(idxSensor).int_values_container = struct("values", compressIntValues(sensor.values));
-        else
-            sensors(idxSensor).double_values_container = struct("values", sensor.values);
+    sensors = normalized.sensors;
+    for idxSensor = 1:numel(sensors)
+        if isinteger(sensors(idxSensor).values)
+            sensors(idxSensor).values = compressedValues{idxSensor};
         end
-        sensors(idxSensor).photoplethysmograph = sensor.photoplethysmograph;
-        sensors(idxSensor).accelerometer = sensor.accelerometer;
-        sensors(idxSensor).electrocardiogram = sensor.electrocardiogram;
     end
 
-    dataPb = struct();
-    dataPb.metadata = metadata;
-    dataPb.compressed_timestamps_container = container;
-    dataPb.sensors = sensors;
+    compressed = struct();
+    compressed.metadata = metadata;
+    compressed.container = container;
+    compressed.sensors = sensors;
+    dataPb = dataPbOut(compressed);
 end

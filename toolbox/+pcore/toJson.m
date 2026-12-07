@@ -1,7 +1,7 @@
 function text = toJson(data, opts)
-    %TOJSON  Write decompressed pcore data as JSON text.
+    %TOJSON  Write pcore data as JSON text.
     %
-    %   text = pcore.toJson(data) returns the decompressed JSON form that the
+    %   text = pcore.toJson(dataPb) returns the decompressed JSON form that the
     %   pcore libraries for TypeScript and C++ also read and write:
     %
     %     {"metadata": {...},
@@ -10,37 +10,79 @@ function text = toJson(data, opts)
     %                   "photoplethysmograph": {"color": "GREEN", "channel": 0}}]}
     %
     %   Timestamps and values are absolute. int64 values are written with all
-    %   digits and double values so that they read back unchanged.
+    %   digits and double values so that they read back unchanged. An enum is
+    %   written as its name without prefix ("GREEN"); a value that has no name
+    %   in this version, e.g. the accelerometer type 99 of a newer one, is
+    %   written as number (99), as the protobuf JSON format does.
     %
-    %   text = pcore.toJson(data, PrettyPrint=true) adds line breaks and
-    %   indentation. The number arrays stay on one line each.
+    %   text = pcore.toJson(dataPb, Form="compressed") returns the JSON
+    %   representation of compressed data that the pcore specification defines:
+    %   the protobuf JSON format of the Data message, which every protobuf
+    %   library reads with pcore.proto. Enum values are written by name
+    %   ("COLOR_GREEN"), 64-bit integers as strings, and fields with their
+    %   default value are left out:
     %
-    %   DATA is decompressed data, see pcore.makeData. It is not validated
-    %   against the rules of the pcore specification, so that data of files
-    %   written before the channel fields existed can be written. Only
-    %   non-finite double values are rejected, because JSON cannot hold them.
+    %     {"compressedTimestampsContainer": {"firstUnixTimestampMs": "1000", ...},
+    %      "sensors": [{"intValuesContainer": {"values": ["5", "2"]},
+    %                   "electrocardiogram": {"channel": 1}}]}
     %
-    %   This is not the JSON representation of compressed data that the pcore
-    %   specification defines (the protobuf JSON format of the Data message).
+    %   text = pcore.toJson(___, PrettyPrint=true) adds line breaks and
+    %   indentation. In the decompressed form the number arrays stay on one
+    %   line each.
+    %
+    %   DATAPB is compressed data (the Data message as a struct, see
+    %   pcore.compress). It is validated according to the decompression rules
+    %   of the pcore specification; structurally inconsistent data throws
+    %   pcore:validation:invalidData, a value outside of its allowed range
+    %   throws pcore:validation:wrongValue, data that needs another version of
+    %   the library throws pcore:validation:unsupportedVersion. All data that
+    %   may be read may be shown in both forms, also data of an older or a
+    %   newer version, with its own versions.
+    %
+    %   JSON is a view for inspecting, debugging and testing. The only exchange
+    %   format of pcore is the binary *.pcore file, see pcore.write. JSON of
+    %   data of a newer version may lack fields that this library does not
+    %   know and must never be saved.
+    %
+    %   text = pcore.toJson(data) also accepts decompressed data (see
+    %   pcore.makeData) for the decompressed form and writes it without
+    %   validating it against the rules of the pcore specification, so that
+    %   data of files written before the channel fields existed can be written.
+    %   Only non-finite double values are rejected, because JSON cannot hold
+    %   them. For the compressed form, compress the data with pcore.compress.
     %
     %   See also pcore.fromJson, pcore.writeJson.
 
     arguments
         data (1,1) struct
+        opts.Form (1,1) string {mustBeMember(opts.Form, ["decompressed", "compressed"])} = "decompressed"
         opts.PrettyPrint (1,1) logical = false
     end
 
-    import pcore.internal.enumName
+    import pcore.decompress
+    import pcore.internal.isCompressedForm
     import pcore.internal.json.encodeNumbers
     import pcore.internal.normalizeData
     import pcore.internal.throwWrongValue
+    import pcore.internal.toDataPb
+
+    if opts.Form == "compressed"
+        text = pcore.pb.Data.toJson(toDataPb(data, "show"), PrettyPrint=opts.PrettyPrint);
+        return
+    end
+    if isCompressedForm(data)
+        data = decompress(data);
+    end
 
     normalized = normalizeData(data);
     nSensors = numel(normalized.sensors);
 
     % jsonencode writes everything except the number arrays. They are encoded
     % separately without loss and replace their placeholder afterwards.
-    placeholders = "@pcore-array-" + (0:nSensors)' + "@";
+    % The random part keeps a text of the data, e.g. a device name, from being
+    % taken for a placeholder.
+    [~, token] = fileparts(tempname);
+    placeholders = "@pcore-" + token + "-" + (0:nSensors)' + "@";
     arrayTexts = strings(nSensors + 1, 1);
 
     root = struct();
@@ -66,18 +108,18 @@ function text = toJson(data, opts)
         arrayTexts(idxSensor + 1) = encodeNumbers(sensor.values);
 
         if ~isempty(sensor.photoplethysmograph)
-            type = struct();
+            sensorType = struct();
             if ~isempty(sensor.photoplethysmograph.wavelength_nm)
-                type.wavelengthNm = sensor.photoplethysmograph.wavelength_nm;
+                sensorType.wavelengthNm = sensor.photoplethysmograph.wavelength_nm;
             end
             if ~isempty(sensor.photoplethysmograph.color)
-                type.color = enumName("color", sensor.photoplethysmograph.color);
+                sensorType.color = enumForJson("color", sensor.photoplethysmograph.color);
             end
-            type.channel = sensor.photoplethysmograph.channel;
-            entry.photoplethysmograph = type;
+            sensorType.channel = sensor.photoplethysmograph.channel;
+            entry.photoplethysmograph = sensorType;
         elseif ~isempty(sensor.accelerometer)
             entry.accelerometer = struct( ...
-                "type", enumName("accelerometerType", sensor.accelerometer.type), ...
+                "type", enumForJson("accelerometerType", sensor.accelerometer.type), ...
                 "channel", sensor.accelerometer.channel);
         elseif ~isempty(sensor.electrocardiogram)
             entry.electrocardiogram = struct("channel", sensor.electrocardiogram.channel);
@@ -86,9 +128,28 @@ function text = toJson(data, opts)
     end
     root.sensors = sensors;
 
-    text = string(jsonencode(root, PrettyPrint=opts.PrettyPrint));
-    for idxArray = 1:nSensors + 1
-        text = replace(text, """" + placeholders(idxArray) + """", arrayTexts(idxArray));
+    % The placeholders stand in the text in the order of their numbers. The
+    % text is cut at all of them and joined once, because every single
+    % replacement would copy the whole text, which can be very large.
+    frame = split(string(jsonencode(root, PrettyPrint=opts.PrettyPrint)), """" + placeholders + """");
+    text = join(reshape([frame(1:end-1)'; arrayTexts'], 1, []), "") + frame(end);
+end
+
+function value = enumForJson(kind, number)
+    %ENUMFORJSON  Name of an enum value, or its number if it has no name.
+    %   The other pcore libraries read text only as a name, so the text of a
+    %   number would be an unknown name for them.
+
+    arguments
+        kind (1,1) string
+        number (1,1) int32
+    end
+
+    import pcore.internal.enumName
+
+    [value, isKnown] = enumName(kind, number);
+    if ~isKnown
+        value = number;
     end
 end
 
@@ -113,5 +174,8 @@ function metadata = metadataForJson(metadataPb)
             device.firmwareVersion = metadataPb.device.firmware_version;
         end
         metadata.device = device;
+    end
+    if ~isempty(metadataPb.min_reader_version)
+        metadata.minReaderVersion = metadataPb.min_reader_version;
     end
 end

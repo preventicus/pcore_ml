@@ -6,8 +6,10 @@ function validate(data)
     %   a struct, see pcore.compress) against the decompression rules. It
     %   returns nothing if the data is valid.
     %
-    %   Structurally inconsistent data throws pcore:validation:invalidData, a
-    %   value outside of its allowed range throws pcore:validation:wrongValue.
+    %   Data that needs another version of the library throws
+    %   pcore:validation:unsupportedVersion, structurally inconsistent data
+    %   throws pcore:validation:invalidData, a value outside of its allowed
+    %   range throws pcore:validation:wrongValue.
     %
     %   See also pcore.compress, pcore.decompress.
 

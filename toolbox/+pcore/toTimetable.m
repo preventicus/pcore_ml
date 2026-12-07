@@ -16,6 +16,11 @@ function sensorTable = toTimetable(data, opts)
     %   the data without loss, even if the variables are renamed.
     %
     %   DATA is decompressed data, see pcore.decompress and pcore.makeData.
+    %   Timestamps that are more than 2^53 ms (about 285000 years) away from
+    %   1970 throw pcore:validation:wrongValue, because a datetime of older
+    %   releases cannot hold them.
+    %   Compressed data, e.g. the result of pcore.read, throws
+    %   pcore:validation:invalidData: decompress it first.
     %
     %   See also pcore.fromTimetable, pcore.decompress.
 
@@ -24,16 +29,27 @@ function sensorTable = toTimetable(data, opts)
         opts.TimeZone (1,1) string = "UTC"
     end
 
+    import pcore.internal.isCompressedForm
     import pcore.internal.metadataOut
     import pcore.internal.normalizeData
     import pcore.internal.sensorName
     import pcore.internal.sensorsOut
     import pcore.internal.throwInvalidData
+    import pcore.internal.throwWrongValue
 
+    if isCompressedForm(data)
+        throwInvalidData("The data must be decompressed data. Convert compressed data with pcore.decompress first.");
+    end
     normalized = normalizeData(data);
     nTimestamps = numel(normalized.timestamps);
     nSensors = numel(normalized.sensors);
 
+    % Older releases throw an error of their own for more milliseconds than a
+    % double counts exactly; no recording is that far from 1970.
+    if any(abs(normalized.timestamps) > int64(flintmax))
+        throwWrongValue("The timestamps must be at most 2^53 ms (about 285000 years) away from 1970 " ...
+            + "for a timetable.");
+    end
     time = datetime(normalized.timestamps, ConvertFrom="epochtime", TicksPerSecond=1000, ...
         TimeZone="UTC", Format="yyyy-MM-dd HH:mm:ss.SSS");
     if opts.TimeZone == "recording"
@@ -41,7 +57,14 @@ function sensorTable = toTimetable(data, opts)
         if ~isempty(normalized.metadata)
             offsetMin = double(normalized.metadata.timezone_offset_min);
         end
-        time.TimeZone = compose("%+03d:%02d", fix(offsetMin / 60), abs(rem(offsetMin, 60)));
+        % The sign is written separately: for -59 to -1 minutes the hours are
+        % 0, which has no sign.
+        signText = "+";
+        if offsetMin < 0
+            signText = "-";
+        end
+        absoluteMin = abs(offsetMin);
+        time.TimeZone = signText + compose("%02d:%02d", fix(absoluteMin / 60), rem(absoluteMin, 60));
     else
         time.TimeZone = opts.TimeZone;
     end

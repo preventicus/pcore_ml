@@ -1,8 +1,8 @@
-function sensor = accSensor(values, type, opts)
+function sensor = accSensor(values, accelerometerType, opts)
     %ACCSENSOR  Create an accelerometer sensor for pcore.makeData.
     %
-    %   sensor = pcore.accSensor(values, type) describes the values of an
-    %   accelerometer. TYPE is one of
+    %   sensor = pcore.accSensor(values, accelerometerType) describes the values
+    %   of an accelerometer. ACCELEROMETERTYPE is one of
     %     "X_COORDINATE", "Y_COORDINATE", "Z_COORDINATE"
     %                                   acceleration along one axis
     %     "EUCLIDEAN_DIFFERENCES_NORM"  Euclidean norm of the differences of
@@ -18,7 +18,7 @@ function sensor = accSensor(values, type, opts)
 
     arguments
         values {mustBeNumeric}
-        type (1,1) string
+        accelerometerType (1,1) string
         opts.Channel = 0
     end
 
@@ -27,6 +27,10 @@ function sensor = accSensor(values, type, opts)
 
     raw = struct();
     raw.values = values;
-    raw.accelerometer = struct("type", type, "channel", opts.Channel);
+    % The fields are assigned one by one: struct("field", value) would create
+    % a struct array, or none at all, for a value that is a cell array.
+    raw.accelerometer = struct();
+    raw.accelerometer.type = accelerometerType;
+    raw.accelerometer.channel = opts.Channel;
     sensor = sensorsOut(normalizeSensors({raw}, "decompressed"));
 end

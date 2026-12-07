@@ -58,8 +58,7 @@ function validateSensorTypes(sensors, isCompression)
                 throwWrongValue("The color of sensor %d must be red, green or blue.", idxSensor);
             end
             if ~isempty(ppg.wavelength_nm) && (ppg.wavelength_nm < 350 || ppg.wavelength_nm > 1000)
-                throwWrongValue("The wavelength of sensor %d is %d nm, but must be between 350 and 1000.", ...
-                    idxSensor, ppg.wavelength_nm);
+                throwWrongValue("The wavelength of sensor %d must be between 350 and 1000 nm.", idxSensor);
             end
         elseif ~isempty(sensor.accelerometer)
             if sensor.accelerometer.type == 0
@@ -67,8 +66,7 @@ function validateSensorTypes(sensors, isCompression)
             end
         elseif ~isempty(sensor.electrocardiogram)
             if sensor.electrocardiogram.channel > 22
-                throwWrongValue("The ECG channel of sensor %d is %d, but must be at most 22.", ...
-                    idxSensor, sensor.electrocardiogram.channel);
+                throwWrongValue("The ECG channel of sensor %d must be at most 22.", idxSensor);
             end
         end
     end
