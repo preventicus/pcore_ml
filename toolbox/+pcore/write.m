@@ -12,7 +12,17 @@ function write(dataPb, filename)
     %   The file is replaced as a whole: the content is written into a new file
     %   next to it, which then takes the place of the old one. If writing
     %   fails, e.g. because the disk is full, an existing file stays as it was.
-    %   The folder must therefore be writable.
+    %   The folder must therefore be writable. As in the pcore libraries for
+    %   TypeScript and C++, an existing file keeps its permissions, and if
+    %   FILENAME is a symbolic link, the file it points to is replaced (R2024b
+    %   or newer; older releases replace the link by a regular file).
+    %
+    %   Two things that those libraries do are not possible in base MATLAB:
+    %     - A new file gets the permissions that the system gives new files,
+    %       so others may be able to read it. Restrict the folder or the file
+    %       yourself if the data needs it (on Linux and macOS: chmod 600).
+    %     - The content is not forced to the disk (no fsync). After a power
+    %       failure right after writing, the file can be incomplete.
     %
     %   The specification only lets a library write data that it has
     %   compressed itself. DATAPB is therefore decompressed and compressed
@@ -43,26 +53,7 @@ function write(dataPb, filename)
     end
 
     import pcore.encode
+    import pcore.internal.replaceFile
 
-    bytes = encode(dataPb);
-
-    [~, temporarySuffix] = fileparts(tempname);
-    temporaryFile = filename + ".tmp-" + temporarySuffix;
-    [fileId, reason] = fopen(temporaryFile, "w");
-    if fileId < 0
-        error("pcore:file:cannotWrite", "The file ""%s"" cannot be written: %s", filename, reason);
-    end
-    nWritten = fwrite(fileId, bytes, "uint8");
-    fclose(fileId);
-    if nWritten ~= numel(bytes)
-        delete(temporaryFile);
-        error("pcore:file:cannotWrite", ...
-            "The file ""%s"" cannot be written: only %d of %d bytes fit.", filename, nWritten, numel(bytes));
-    end
-
-    [isMoved, reason] = movefile(temporaryFile, filename, "f");
-    if ~isMoved
-        delete(temporaryFile);
-        error("pcore:file:cannotWrite", "The file ""%s"" cannot be written: %s", filename, reason);
-    end
+    replaceFile(filename, encode(dataPb));
 end

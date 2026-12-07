@@ -41,7 +41,7 @@ function dataPb = decode(bytes, opts)
     try
         dataPb = pcore.pb.Data.decode(bytes);
     catch cause
-        throwUndecodable(cause, "The data");
+        throwUndecodable(cause, "The data", true);
     end
     if opts.Validate
         validateCompressed(normalizeDataPb(dataPb));

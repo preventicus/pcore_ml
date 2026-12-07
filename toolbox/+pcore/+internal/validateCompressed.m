@@ -86,9 +86,13 @@ function validateCompressed(data)
         throwInvalidData("inner_sections_durations_ms must be 0 exactly for sections with a single timestamp.");
     end
 
-    % Not part of the specification: a saturated sum marks a timestamp beyond int64.
-    lastMs = container.firstMs + sum(outerMs, "native") + (sectionsSizes(end) - 1) * innerMs(end);
-    if lastMs == intmax("int64")
+    % Not part of the specification. The sum is formed in uint64, because int64
+    % saturates exactly at the largest timestamp, which is valid. All terms are
+    % at least 0 and the product is below 2^64; a sum that saturates at
+    % intmax("uint64") is beyond int64 as well.
+    lastMs = uint64(container.firstMs) + sum(uint64(outerMs), "native") ...
+        + uint64(sectionsSizes(end) - 1) * uint64(innerMs(end));
+    if lastMs > uint64(intmax("int64"))
         throwWrongValue("The last timestamp does not fit into int64.");
     end
 

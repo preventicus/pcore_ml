@@ -12,7 +12,16 @@ function dataPb = fromJson(text, opts)
     %     It is validated like the content of a *.pcore file.
     %   - The decompressed form written by pcore.toJson and by the pcore
     %     libraries for TypeScript and C++. It is compressed, which validates
-    %     it, see pcore.compress. A missing channel counts as 0.
+    %     it, see pcore.compress. A missing channel counts as 0. It is read
+    %     as strictly as those libraries read it:
+    %       * timestamps and values are lists of numbers, also for a single
+    %         number; wavelengthNm and channel are numbers; the metadata has
+    %         the protobuf JSON format of the Metadata message.
+    %       * An enum is its name without prefix in capital letters
+    %         ("GREEN", "X_COORDINATE") or, for a value that has no name in
+    %         this version, its number (99). Any other text, e.g. "green",
+    %         "COLOR_GREEN" or "99", is an unknown name. It counts as
+    %         unspecified and is rejected with pcore:validation:wrongValue.
     %
     %   dataPb = pcore.fromJson(text, MaxSizeInBytes=n) rejects text of more
     %   than n bytes in UTF-8 with pcore:validation:invalidData before it is
@@ -26,9 +35,12 @@ function dataPb = fromJson(text, opts)
     %   pcore:validation:unsupportedVersion, see pcore.decompress.
     %
     %   64-bit integers are read without rounding. Text that is not JSON or has
-    %   neither form, and structurally inconsistent data throw
-    %   pcore:validation:invalidData; a value outside of its allowed range
-    %   throws pcore:validation:wrongValue.
+    %   neither form, a value of the wrong JSON type (e.g. text or null where
+    %   a number belongs) and structurally inconsistent data throw
+    %   pcore:validation:invalidData; a number with a fraction where an
+    %   integer belongs or outside of its allowed range throws
+    %   pcore:validation:wrongValue. The messages name the field, never the
+    %   value, because they end up in logs.
     %
     %   See also pcore.toJson, pcore.readJson, pcore.decompress.
 
@@ -39,16 +51,8 @@ function dataPb = fromJson(text, opts)
 
     import pcore.compress
     import pcore.internal.checkSize
-    import pcore.internal.getField
-    import pcore.internal.isCompressedForm
-    import pcore.internal.json.decode
-    import pcore.internal.json.toDouble
-    import pcore.internal.json.toInt64
-    import pcore.internal.metadataIn
-    import pcore.internal.metadataOut
+    import pcore.internal.json.readDecompressed
     import pcore.internal.normalizeDataPb
-    import pcore.internal.normalizeSensors
-    import pcore.internal.sensorsOut
     import pcore.internal.throwInvalidData
     import pcore.internal.throwUndecodable
     import pcore.internal.validateCompressed
@@ -56,56 +60,29 @@ function dataPb = fromJson(text, opts)
     if isfinite(opts.MaxSizeInBytes)
         checkSize(numel(unicode2native(text, "UTF-8")), opts.MaxSizeInBytes, "The JSON text");
     end
-    raw = decode(text);
-    if ~(isstruct(raw) && isscalar(raw))
+    % The parser of the generated code keeps what jsondecode loses: all digits
+    % of 64-bit integers and the difference between [5] and 5, [] and null.
+    try
+        root = pcore.pb.runtime.jsonParse(text);
+    catch cause
+        if ~startsWith(cause.identifier, "protobuf:")
+            rethrow(cause);
+        end
+        throwInvalidData("The text is not valid JSON.");
+    end
+    if ~(isstruct(root) && isfield(root, "keys"))
         throwInvalidData("The JSON text must hold one object.");
     end
-    if isCompressedForm(raw)
+
+    % As in the other libraries, the timestamps container marks the compressed form.
+    if any(ismember(root.keys, ["compressedTimestampsContainer", "compressed_timestamps_container"]))
         try
-            dataPb = pcore.pb.Data.fromJson(text, IgnoreUnknownFields=true);
+            dataPb = pcore.pb.runtime.jsonMessageValue("pcore.pb.Data", root, true);
         catch cause
-            throwUndecodable(cause, "The JSON text");
+            throwUndecodable(cause, "The JSON text", false);
         end
         validateCompressed(normalizeDataPb(dataPb));
         return
     end
-    if ~all(isfield(raw, ["timestamps", "sensors"]))
-        throwInvalidData("The JSON object must have the fields timestamps and sensors.");
-    end
-
-    rawSensors = raw.sensors;
-    if isstruct(rawSensors)
-        rawSensors = num2cell(rawSensors(:));
-    elseif isempty(rawSensors)
-        rawSensors = cell(0, 1);
-    elseif ~iscell(rawSensors)
-        throwInvalidData("The sensors must be a list of objects.");
-    end
-    nSensors = numel(rawSensors);
-    for idxSensor = 1:nSensors
-        entry = rawSensors{idxSensor};
-        if ~(isstruct(entry) && isscalar(entry))
-            throwInvalidData("Sensor %d must be an object.", idxSensor);
-        end
-        valuesType = getField(entry, "valuesType");
-        if ~(ischar(valuesType) && isrow(valuesType))
-            throwInvalidData("Sensor %d has no valuesType.", idxSensor);
-        end
-        name = "The values of sensor " + idxSensor;
-        switch string(valuesType)
-            case "intValuesContainer"
-                entry.values = toInt64(getField(entry, "values"), name);
-            case "doubleValuesContainer"
-                entry.values = toDouble(getField(entry, "values"), name);
-            otherwise
-                throwInvalidData("Sensor %d has the unsupported valuesType ""%s"".", idxSensor, valuesType);
-        end
-        rawSensors{idxSensor} = entry;
-    end
-
-    data = struct();
-    data.metadata = metadataOut(metadataIn(getField(raw, "metadata")));
-    data.timestamps = toInt64(raw.timestamps, "The timestamps");
-    data.sensors = sensorsOut(normalizeSensors(rawSensors, "decompressed"));
-    dataPb = compress(data);
+    dataPb = compress(readDecompressed(root));
 end

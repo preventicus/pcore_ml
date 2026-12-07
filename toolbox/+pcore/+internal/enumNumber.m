@@ -3,8 +3,12 @@ function number = enumNumber(kind, value)
     %
     %   number = enumNumber(kind, value) returns the int32 number of the enum
     %   KIND. VALUE is a number or a name with or without the prefix of the
-    %   proto file, e.g. "GREEN" or "COLOR_GREEN". An unknown name throws
-    %   pcore:validation:wrongValue.
+    %   proto file, e.g. "GREEN" or "COLOR_GREEN", in any case, or the text of
+    %   a number as enumName returns it for a number without name. An unknown
+    %   name throws pcore:validation:wrongValue.
+    %
+    %   This is the reading of the structs of decompressed data. JSON text is
+    %   read strictly, see pcore.internal.json.readDecompressed.
     %
     %   See also pcore.internal.enumName, pcore.internal.enumNames.
 
@@ -38,6 +42,6 @@ function number = enumNumber(kind, value)
         % Unknown enum numbers are kept as text of the number, see enumName.
         number = scalarInteger(double(name), "int32", kind, 0);
     else
-        throwWrongValue("Unknown %s ""%s"".", kind, string(value));
+        throwWrongValue("The %s has an unknown name.", kind);
     end
 end

@@ -10,7 +10,10 @@ function text = toJson(data, opts)
     %                   "photoplethysmograph": {"color": "GREEN", "channel": 0}}]}
     %
     %   Timestamps and values are absolute. int64 values are written with all
-    %   digits and double values so that they read back unchanged.
+    %   digits and double values so that they read back unchanged. An enum is
+    %   written as its name without prefix ("GREEN"); a value that has no name
+    %   in this version, e.g. the accelerometer type 99 of a newer one, is
+    %   written as number (99), as the protobuf JSON format does.
     %
     %   text = pcore.toJson(dataPb, Form="compressed") returns the JSON
     %   representation of compressed data that the pcore specification defines:
@@ -57,7 +60,6 @@ function text = toJson(data, opts)
     end
 
     import pcore.decompress
-    import pcore.internal.enumName
     import pcore.internal.isCompressedForm
     import pcore.internal.json.encodeNumbers
     import pcore.internal.normalizeData
@@ -108,13 +110,13 @@ function text = toJson(data, opts)
                 type.wavelengthNm = sensor.photoplethysmograph.wavelength_nm;
             end
             if ~isempty(sensor.photoplethysmograph.color)
-                type.color = enumName("color", sensor.photoplethysmograph.color);
+                type.color = enumForJson("color", sensor.photoplethysmograph.color);
             end
             type.channel = sensor.photoplethysmograph.channel;
             entry.photoplethysmograph = type;
         elseif ~isempty(sensor.accelerometer)
             entry.accelerometer = struct( ...
-                "type", enumName("accelerometerType", sensor.accelerometer.type), ...
+                "type", enumForJson("accelerometerType", sensor.accelerometer.type), ...
                 "channel", sensor.accelerometer.channel);
         elseif ~isempty(sensor.electrocardiogram)
             entry.electrocardiogram = struct("channel", sensor.electrocardiogram.channel);
@@ -126,6 +128,24 @@ function text = toJson(data, opts)
     text = string(jsonencode(root, PrettyPrint=opts.PrettyPrint));
     for idxArray = 1:nSensors + 1
         text = replace(text, """" + placeholders(idxArray) + """", arrayTexts(idxArray));
+    end
+end
+
+function value = enumForJson(kind, number)
+    %ENUMFORJSON  Name of an enum value, or its number if it has no name.
+    %   The other pcore libraries read text only as a name, so the text of a
+    %   number would be an unknown name for them.
+
+    arguments
+        kind (1,1) string
+        number (1,1) int32
+    end
+
+    import pcore.internal.enumName
+
+    [value, isKnown] = enumName(kind, number);
+    if ~isKnown
+        value = number;
     end
 end
 

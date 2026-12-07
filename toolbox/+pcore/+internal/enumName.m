@@ -1,9 +1,14 @@
-function name = enumName(kind, number)
+function [name, isKnown] = enumName(kind, number)
     %ENUMNAME  Convert the number of a proto enum to its name without prefix.
     %
     %   name = enumName(kind, number) returns e.g. "GREEN" for the color 1.
-    %   Numbers that are unknown to this version are returned as text of the
-    %   number, so that they survive a round trip.
+    %   A number that has no name in this version is returned as text of the
+    %   number ("99"), so that it survives a round trip through the structs of
+    %   decompressed data, see enumNumber.
+    %
+    %   [name, isKnown] = enumName(kind, number) also tells whether the number
+    %   has a name. JSON holds a number without name as number, not as text,
+    %   see pcore.toJson.
     %
     %   See also pcore.internal.enumNumber, pcore.internal.enumNames.
 
@@ -16,7 +21,8 @@ function name = enumName(kind, number)
 
     names = enumNames(kind);
     idxName = double(number) + 1;
-    if idxName >= 1 && idxName <= numel(names)
+    isKnown = idxName >= 1 && idxName <= numel(names);
+    if isKnown
         name = names(idxName);
     else
         name = string(number);

@@ -55,6 +55,14 @@ data that the library has compressed itself may be written: the file always sati
 and carries the version of this library. For content that is not in a file, `pcore.encode` and
 `pcore.decode` convert to and from the bytes of a `*.pcore` file (`uint8` row).
 
+`pcore.write` and `pcore.writeJson` replace a file as a whole: the content goes into a new file
+next to it, which then takes its place, so a failed write leaves the old file intact. An existing
+file keeps its permissions, and a symbolic link is followed (R2024b or newer; older releases
+replace the link by a regular file). Two things that the TypeScript and C++ libraries do are not
+possible in base MATLAB: a new file gets the default permissions of the system instead of being
+readable by its owner only, and the content is not forced to the disk (no `fsync`). Restrict the
+folder or the file yourself if the data needs it.
+
 | Option of `pcore.read` and `pcore.decode` | Meaning |
 |---|---|
 | `Validate=false` | return the decoded data without validating it, to examine a file that the validation rejects |
@@ -126,6 +134,17 @@ another.
 
 This writes the decompressed JSON form that the pcore libraries for TypeScript and C++ also read
 and write. 64-bit integers and doubles are written and read without loss.
+
+The decompressed form is read as strictly as those libraries read it. `timestamps` and `values`
+are lists of numbers, `wavelengthNm` and `channel` numbers, the metadata has the protobuf JSON
+format; a value of another JSON type throws `pcore:validation:invalidData`, a number with a
+fraction or out of range `pcore:validation:wrongValue`. An enum is its name without prefix in
+capital letters (`"GREEN"`, `"X_COORDINATE"`); a value that has no name in this version is the
+number itself (`99`). Any other text (`"green"`, `"COLOR_GREEN"`, `"99"`) is an unknown name and
+rejected. The structs of decompressed data in MATLAB still accept both spellings.
+
+Error messages name the field that is wrong, never its value, so that no health data or device
+identifier gets into a log.
 
 `Form="compressed"` writes the JSON representation of compressed data that the specification
 defines, the [protobuf JSON format](https://protobuf.dev/programming-guides/json/) of the `Data`

@@ -74,6 +74,105 @@ classdef CodecTest < matlab.unittest.TestCase
             testCase.verifyEqual(string({dir(folder.Folder).name}), [".", "..", "data.pcore"]);
         end
 
+        function existingFileKeepsPermissions(testCase)
+            % A new file would have neither of the two permissions set here.
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            testCase.assumeTrue(isunix, "Permissions of users only exist on Linux and macOS.");
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            file = fullfile(folder.Folder, "data.pcore");
+            dataPb = pcore.compress(CodecTest.exampleData());
+            pcore.write(dataPb, file);
+            CodecTest.setPermission(file, "+x", "u");
+            CodecTest.setPermission(file, "+w", "g");
+
+            pcore.write(dataPb, file);
+            pcore.writeJson(dataPb, file);
+
+            attributes = CodecTest.permissionsOf(file);
+            testCase.verifyTrue(logical(attributes.UserExecute));
+            testCase.verifyTrue(logical(attributes.GroupWrite));
+            testCase.verifyEqual(string({dir(folder.Folder).name}), [".", "..", "data.pcore"]);
+        end
+
+        function replacesReadOnlyFile(testCase)
+            % As when renaming in the other libraries, the folder decides.
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            testCase.assumeTrue(isunix, "Permissions of users only exist on Linux and macOS.");
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            file = fullfile(folder.Folder, "data.pcore");
+            dataPb = pcore.compress(CodecTest.exampleData());
+            pcore.writeJson(dataPb, file);
+            CodecTest.setPermission(file, "-w", "u");
+            testCase.addTeardown(@() CodecTest.setPermission(file, "+w", "u"));
+
+            pcore.write(dataPb, file);
+
+            attributes = CodecTest.permissionsOf(file);
+            testCase.verifyFalse(logical(attributes.UserWrite));
+            testCase.verifyEqual(pcore.read(file), dataPb);
+            testCase.verifyEqual(string({dir(folder.Folder).name}), [".", "..", "data.pcore"]);
+        end
+
+        function writesIntoTargetOfSymbolicLink(testCase)
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            testCase.assumeTrue(isunix, "Creating a symbolic link needs special rights on Windows.");
+            testCase.assumeFalse(isMATLABReleaseOlderThan("R2024b"), "Symbolic links need R2024b.");
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            file = fullfile(folder.Folder, "data.pcore");
+            link = fullfile(folder.Folder, "link.pcore");
+            dataPb = pcore.compress(CodecTest.exampleData());
+            pcore.writeJson(dataPb, file);
+            createSymbolicLink(link, file);
+
+            pcore.write(dataPb, link);
+
+            testCase.verifyTrue(isSymbolicLink(link));
+            testCase.verifyFalse(isSymbolicLink(file));
+            testCase.verifyEqual(pcore.read(file), dataPb);
+            testCase.verifyEqual(string({dir(folder.Folder).name}), [".", "..", "data.pcore", "link.pcore"]);
+        end
+
+        function reportsFileThatCannotBeWritten(testCase)
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            file = fullfile(folder.Folder, "missing", "data.pcore");
+            dataPb = pcore.compress(CodecTest.exampleData());
+
+            testCase.verifyError(@() pcore.write(dataPb, file), "pcore:file:cannotWrite");
+        end
+
+        function readsLastTimestampAtLimitOfInt64(testCase)
+            % pcore_cpp reads it as well; one millisecond more does not fit.
+            timestamps = intmax("int64") - int64([2; 1; 0]);
+            dataPb = pcore.compress(pcore.makeData(timestamps, pcore.ecgSensor(int64([1; 2; 3]))));
+            beyond = dataPb;
+            beyond.compressed_timestamps_container.inner_sections_durations_ms = uint32(2);
+
+            testCase.verifyEqual(pcore.decompress(pcore.decode(pcore.encode(dataPb))).timestamps, timestamps);
+            testCase.verifyError(@() pcore.decompress(beyond), "pcore:validation:wrongValue");
+        end
+
+        function messagesDoNotQuoteValues(testCase)
+            % Messages end up in logs; the data is health data and device ids.
+            data = CodecTest.exampleData();
+            withOffset = pcore.makeData(data.timestamps, data.sensors, TimezoneOffsetMin=4711);
+            withChannel = pcore.makeData([1; 2], pcore.ecgSensor(int64([1; 2]), Channel=4711));
+            withWavelength = pcore.makeData([1; 2], pcore.ppgSensor(int64([1; 2]), WavelengthNm=4711));
+            withColor = struct("timestamps", [1; 2], "sensors", ...
+                struct("values", int64([1; 2]), "photoplethysmograph", struct("color", "x4711")));
+
+            for data = {withOffset, withChannel, withWavelength, withColor}
+                message = "";
+                try
+                    pcore.compress(data{1});
+                catch cause
+                    message = string(cause.message);
+                end
+                testCase.verifyNotEqual(message, "");
+                testCase.verifyFalse(contains(message, "4711"), message);
+            end
+        end
+
         function acceptsLowerCamelCaseNames(testCase)
             dataPb = struct();
             dataPb.compressedTimestampsContainer = struct("firstUnixTimestampMs", 1000, ...
@@ -398,6 +497,16 @@ classdef CodecTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function setPermission(file, attribute, users)
+            %SETPERMISSION  Change a permission of a file for the given users.
+            fileattrib(file, attribute, users); %#ok<FILEATTRIB> filePermissions needs R2025a
+        end
+
+        function attributes = permissionsOf(file)
+            %PERMISSIONSOF  Permissions of a file as fileattrib returns them.
+            [~, attributes] = fileattrib(file); %#ok<FILEATTRIB> filePermissions needs R2025a
+        end
+
         function dataPb = withVersionsOfFixture(dataPb)
             %WITHVERSIONSOFFIXTURE  Data with the versions of the fixture files.
             %   The TypeScript library wrote them for version 2.1.0, which
