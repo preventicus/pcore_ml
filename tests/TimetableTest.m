@@ -43,13 +43,26 @@ classdef TimetableTest < PcoreTestCase
             % pcore is lossless, so a real fraction is not rounded away.
             time = datetime(2024, 1, 1) + milliseconds([0; 10 + FractionMs; 20]);
             sensorTable = timetable(time, int64([1; 2; 3]), VariableNames="ecg_0");
-            zoned = sensorTable;
-            zoned.Properties.RowTimes.TimeZone = "Europe/Berlin";
+            % The zone is set on the datetime itself: R2022b does not take it
+            % through the properties of the timetable.
+            zonedTime = time;
+            zonedTime.TimeZone = "Europe/Berlin";
+            zoned = timetable(zonedTime, int64([1; 2; 3]), VariableNames="ecg_0");
             sensor = pcore.ecgSensor(int64([1; 2; 3]));
 
             testCase.verifyError(@() pcore.fromTimetable(sensorTable), "pcore:validation:wrongValue");
             testCase.verifyError(@() pcore.fromTimetable(zoned), "pcore:validation:wrongValue");
             testCase.verifyError(@() pcore.makeData(time, sensor), "pcore:validation:wrongValue");
+        end
+
+        function rejectsTimestampsBeyondDatetime(testCase)
+            % Valid pcore data, but older releases have no datetime for it.
+            timestamps = int64(flintmax) + int64([1; 2; 3]);
+            data = pcore.makeData(timestamps, pcore.ecgSensor(int64([5; 6; 7])));
+
+            testCase.verifyError(@() pcore.toTimetable(data), "pcore:validation:wrongValue");
+            testCase.verifyTrue(isnat(pcore.inspect(data).firstTime));
+            testCase.verifyEqual(pcore.inspect(data).firstUnixTimestampMs, timestamps(1));
         end
 
         function rejectsCompressedData(testCase)

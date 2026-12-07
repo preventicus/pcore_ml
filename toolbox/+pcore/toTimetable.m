@@ -16,6 +16,9 @@ function sensorTable = toTimetable(data, opts)
     %   the data without loss, even if the variables are renamed.
     %
     %   DATA is decompressed data, see pcore.decompress and pcore.makeData.
+    %   Timestamps that are more than 2^53 ms (about 285000 years) away from
+    %   1970 throw pcore:validation:wrongValue, because a datetime of older
+    %   releases cannot hold them.
     %   Compressed data, e.g. the result of pcore.read, throws
     %   pcore:validation:invalidData: decompress it first.
     %
@@ -32,6 +35,7 @@ function sensorTable = toTimetable(data, opts)
     import pcore.internal.sensorName
     import pcore.internal.sensorsOut
     import pcore.internal.throwInvalidData
+    import pcore.internal.throwWrongValue
 
     if isCompressedForm(data)
         throwInvalidData("The data must be decompressed data. Convert compressed data with pcore.decompress first.");
@@ -40,6 +44,12 @@ function sensorTable = toTimetable(data, opts)
     nTimestamps = numel(normalized.timestamps);
     nSensors = numel(normalized.sensors);
 
+    % Older releases throw an error of their own for more milliseconds than a
+    % double counts exactly; no recording is that far from 1970.
+    if any(abs(normalized.timestamps) > int64(flintmax))
+        throwWrongValue("The timestamps must be at most 2^53 ms (about 285000 years) away from 1970 " ...
+            + "for a timetable.");
+    end
     time = datetime(normalized.timestamps, ConvertFrom="epochtime", TicksPerSecond=1000, ...
         TimeZone="UTC", Format="yyyy-MM-dd HH:mm:ss.SSS");
     if opts.TimeZone == "recording"

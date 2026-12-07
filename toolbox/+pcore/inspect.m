@@ -6,7 +6,9 @@ function info = inspect(data)
     %     lastUnixTimestampMs   last timestamp (int64). Without timestamps, and
     %                           for compressed data with inconsistent sections,
     %                           it is the first timestamp.
-    %     firstTime, lastTime   the same as datetime in UTC, NaT if there is none
+    %     firstTime, lastTime   the same as datetime in UTC. NaT if there is none
+    %                           or if it is more than 2^53 ms (about 285000
+    %                           years) away from 1970.
     %     nSections             number of sections of constant sampling interval
     %     nElements             number of timestamps, i.e. values per sensor
     %     sensorNames           string column with a short name per sensor, e.g.
@@ -80,6 +82,13 @@ function time = toTime(unixTimestampMs)
         unixTimestampMs (1,1) int64
     end
 
+    % Releases before R2024 throw for more milliseconds than a double counts
+    % exactly, about 285000 years. No recording is that far from 1970, so
+    % such a timestamp has no time in any release.
+    if abs(unixTimestampMs) > int64(flintmax)
+        time = NaT(TimeZone="UTC");
+        return
+    end
     time = datetime(unixTimestampMs, ConvertFrom="epochtime", TicksPerSecond=1000, TimeZone="UTC", ...
         Format="yyyy-MM-dd HH:mm:ss.SSS");
 end

@@ -219,6 +219,9 @@ classdef CodecTest < PcoreTestCase
 
             testCase.verifyEqual(info.firstUnixTimestampMs, intmax("int64"));
             testCase.verifyEqual(info.lastUnixTimestampMs, intmax("int64"));
+            % No release has a datetime for it; older ones throw when asked.
+            testCase.verifyTrue(isnat(info.firstTime));
+            testCase.verifyTrue(isnat(info.lastTime));
             testCase.verifyEqual(info.nElements, int64(4));
         end
 
