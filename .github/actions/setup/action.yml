@@ -1,0 +1,34 @@
+name: Set up MATLAB and the pcore specification
+description: >
+  Checks out the pcore specification at the tag of .pcore-version into
+  build/pcore-spec, where SpecTest looks for its test cases, and installs
+  MATLAB. The repository must be checked out before, because this action is
+  a file of it.
+
+inputs:
+  release:
+    description: MATLAB release to install, e.g. latest or R2022b
+    required: false
+    default: latest
+
+runs:
+  using: composite
+  steps:
+    - name: Read the version of the specification
+      id: spec
+      shell: bash
+      run: echo "tag=$(tr -d '[:space:]' < .pcore-version)" >> "$GITHUB_OUTPUT"
+
+    - name: Check out the pcore specification
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        repository: preventicus/pcore
+        ref: ${{ steps.spec.outputs.tag }}
+        path: build/pcore-spec
+        persist-credentials: false
+
+    - name: Set up MATLAB
+      uses: matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17 # v3.2.0
+      with:
+        release: ${{ inputs.release }}
+        cache: true

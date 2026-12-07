@@ -21,8 +21,8 @@ function dataPb = read(filename, opts)
     %
     %   A file that is truncated, damaged or not a pcore file, and structurally
     %   inconsistent data throw pcore:validation:invalidData. A value outside of
-    %   its allowed range throws pcore:validation:wrongValue. A file that cannot
-    %   be opened throws pcore:file:cannotRead.
+    %   its allowed range throws pcore:validation:wrongValue. A file that does
+    %   not exist or cannot be opened throws pcore:file:cannotRead.
     %
     %   Example
     %     data = pcore.decompress(pcore.read("recording.pcore"));
@@ -31,23 +31,13 @@ function dataPb = read(filename, opts)
     %   See also pcore.write, pcore.decode, pcore.decompress, pcore.readJson.
 
     arguments
-        filename (1,1) string {mustBeFile}
+        filename (1,1) string {mustBeNonzeroLengthText}
         opts.Validate (1,1) logical = true
         opts.MaxSizeInBytes (1,1) double {mustBeNonnegative} = Inf
     end
 
     import pcore.decode
-    import pcore.internal.checkSize
+    import pcore.internal.readBytes
 
-    [fileId, reason] = fopen(filename, "r");
-    if fileId < 0
-        error("pcore:file:cannotRead", "The file ""%s"" cannot be opened: %s", filename, reason);
-    end
-    closeFile = onCleanup(@() fclose(fileId));
-    fseek(fileId, 0, "eof");
-    checkSize(ftell(fileId), opts.MaxSizeInBytes, "The file");
-    frewind(fileId);
-    bytes = fread(fileId, [1 Inf], "*uint8");
-
-    dataPb = decode(bytes, Validate=opts.Validate);
+    dataPb = decode(readBytes(filename, opts.MaxSizeInBytes), Validate=opts.Validate);
 end

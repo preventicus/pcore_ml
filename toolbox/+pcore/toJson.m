@@ -35,7 +35,7 @@ function text = toJson(data, opts)
     %   of the pcore specification; structurally inconsistent data throws
     %   pcore:validation:invalidData, a value outside of its allowed range
     %   throws pcore:validation:wrongValue, data that needs another version of
-    %   the library throws pcore:validation:unsupportedVersion. Every data that
+    %   the library throws pcore:validation:unsupportedVersion. All data that
     %   may be read may be shown in both forms, also data of an older or a
     %   newer version, with its own versions.
     %
@@ -79,7 +79,10 @@ function text = toJson(data, opts)
 
     % jsonencode writes everything except the number arrays. They are encoded
     % separately without loss and replace their placeholder afterwards.
-    placeholders = "@pcore-array-" + (0:nSensors)' + "@";
+    % The random part keeps a text of the data, e.g. a device name, from being
+    % taken for a placeholder.
+    [~, token] = fileparts(tempname);
+    placeholders = "@pcore-" + token + "-" + (0:nSensors)' + "@";
     arrayTexts = strings(nSensors + 1, 1);
 
     root = struct();
@@ -105,15 +108,15 @@ function text = toJson(data, opts)
         arrayTexts(idxSensor + 1) = encodeNumbers(sensor.values);
 
         if ~isempty(sensor.photoplethysmograph)
-            type = struct();
+            sensorType = struct();
             if ~isempty(sensor.photoplethysmograph.wavelength_nm)
-                type.wavelengthNm = sensor.photoplethysmograph.wavelength_nm;
+                sensorType.wavelengthNm = sensor.photoplethysmograph.wavelength_nm;
             end
             if ~isempty(sensor.photoplethysmograph.color)
-                type.color = enumForJson("color", sensor.photoplethysmograph.color);
+                sensorType.color = enumForJson("color", sensor.photoplethysmograph.color);
             end
-            type.channel = sensor.photoplethysmograph.channel;
-            entry.photoplethysmograph = type;
+            sensorType.channel = sensor.photoplethysmograph.channel;
+            entry.photoplethysmograph = sensorType;
         elseif ~isempty(sensor.accelerometer)
             entry.accelerometer = struct( ...
                 "type", enumForJson("accelerometerType", sensor.accelerometer.type), ...
@@ -125,10 +128,11 @@ function text = toJson(data, opts)
     end
     root.sensors = sensors;
 
-    text = string(jsonencode(root, PrettyPrint=opts.PrettyPrint));
-    for idxArray = 1:nSensors + 1
-        text = replace(text, """" + placeholders(idxArray) + """", arrayTexts(idxArray));
-    end
+    % The placeholders stand in the text in the order of their numbers. The
+    % text is cut at all of them and joined once, because every single
+    % replacement would copy the whole text, which can be very large.
+    frame = split(string(jsonencode(root, PrettyPrint=opts.PrettyPrint)), """" + placeholders + """");
+    text = join(reshape([frame(1:end-1)'; arrayTexts'], 1, []), "") + frame(end);
 end
 
 function value = enumForJson(kind, number)

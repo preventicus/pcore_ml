@@ -31,7 +31,8 @@ function name = sensorName(sensor, idxSensor)
     elseif ~isempty(sensor.accelerometer)
         axisNames = ["unspecified", "x", "y", "z", "norm"];
         idxAxis = double(sensor.accelerometer.type) + 1;
-        if idxAxis <= numel(axisNames)
+        % A number of a newer version has no name; it may also be negative.
+        if idxAxis >= 1 && idxAxis <= numel(axisNames)
             axisName = axisNames(idxAxis);
         else
             axisName = "type" + sensor.accelerometer.type;

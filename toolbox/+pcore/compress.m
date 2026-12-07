@@ -34,9 +34,9 @@ function dataPb = compress(data)
     %   pcore:validation:unsupportedVersion, before anything else is checked:
     %   data of a newer version can be read, but only a library of that
     %   version saves it again. A version that is missing or 0.0.0 counts as
-    %   2.0.0. Structurally inconsistent data throws
-    %   pcore:validation:invalidData, a value outside of its allowed range
-    %   throws pcore:validation:wrongValue.
+    %   2.0.0. Structurally inconsistent data, and data that is compressed
+    %   already, throws pcore:validation:invalidData, a value outside of its
+    %   allowed range throws pcore:validation:wrongValue.
     %
     %   Example
     %     sensor = pcore.ppgSensor(int64([38763; 38771; 38780]), Color="GREEN");
@@ -49,16 +49,21 @@ function dataPb = compress(data)
         data (1,1) struct
     end
 
-    import pcore.internal.compressIntValues
-    import pcore.internal.compressTimestamps
     import pcore.internal.dataPbOut
+    import pcore.internal.isCompressedForm
     import pcore.internal.minReaderVersion
     import pcore.internal.normalizeData
+    import pcore.internal.throwInvalidData
     import pcore.internal.validateDecompressed
     import pcore.specVersion
 
+    if isCompressedForm(data)
+        throwInvalidData("The data must be decompressed data. Convert compressed data with pcore.decompress first.");
+    end
     normalized = normalizeData(data);
-    validateDecompressed(normalized);
+    % Rules 5 and 6 need the compressed timestamps and values, so the
+    % validation returns them instead of computing them a second time here.
+    [container, compressedValues] = validateDecompressed(normalized);
 
     metadata = normalized.metadata;
     if isempty(metadata)
@@ -68,18 +73,16 @@ function dataPb = compress(data)
     metadata.pcore_version = specVersion();
     metadata.min_reader_version = minReaderVersion();
 
-    [firstMs, outerMs, innerMs, sectionsSizes] = compressTimestamps(normalized.timestamps);
     sensors = normalized.sensors;
     for idxSensor = 1:numel(sensors)
         if isinteger(sensors(idxSensor).values)
-            sensors(idxSensor).values = compressIntValues(sensors(idxSensor).values);
+            sensors(idxSensor).values = compressedValues{idxSensor};
         end
     end
 
     compressed = struct();
     compressed.metadata = metadata;
-    compressed.container = struct("firstMs", firstMs, "outerMs", outerMs, ...
-        "innerMs", innerMs, "sectionsSizes", sectionsSizes);
+    compressed.container = container;
     compressed.sensors = sensors;
     dataPb = dataPbOut(compressed);
 end

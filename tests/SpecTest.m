@@ -1,4 +1,4 @@
-classdef SpecTest < matlab.unittest.TestCase
+classdef SpecTest < PcoreTestCase
     %SPECTEST  Run the language-independent test cases of the pcore specification.
     %
     %   The test cases are the JSON files in the folder unittest of the
@@ -22,12 +22,6 @@ classdef SpecTest < matlab.unittest.TestCase
     end
 
     methods (TestClassSetup)
-        function addToolboxToPath(testCase)
-            import matlab.unittest.fixtures.PathFixture
-            projectFolder = fileparts(fileparts(mfilename("fullpath")));
-            testCase.applyFixture(PathFixture(fullfile(projectFolder, "toolbox")));
-        end
-
         function readCases(testCase)
             files = SpecTest.listFiles();
             for file = files'
@@ -288,11 +282,11 @@ classdef SpecTest < matlab.unittest.TestCase
                     metadata.(name) = specInput.(name);
                 elseif isfield(specInput, name + "_offset")
                     offset = specInput.(name + "_offset");
-                    version = struct();
+                    offsetVersion = struct();
                     for part = ["major", "minor", "patch"]
-                        version.(part) = double(implemented.(part)) + offset.(part);
+                        offsetVersion.(part) = double(implemented.(part)) + offset.(part);
                     end
-                    metadata.(name) = version;
+                    metadata.(name) = offsetVersion;
                 end
             end
             if isempty(fieldnames(metadata))

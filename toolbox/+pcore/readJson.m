@@ -9,16 +9,23 @@ function dataPb = readJson(filename, opts)
     %   more than n bytes with pcore:validation:invalidData before it is read.
     %   The default is no limit.
     %
+    %   A file that does not exist or cannot be opened throws
+    %   pcore:file:cannotRead, as in pcore.read.
+    %
     %   See also pcore.fromJson, pcore.writeJson.
 
     arguments
-        filename (1,1) string {mustBeFile}
+        filename (1,1) string {mustBeNonzeroLengthText}
         opts.MaxSizeInBytes (1,1) double {mustBeNonnegative} = Inf
     end
 
     import pcore.fromJson
-    import pcore.internal.checkSize
+    import pcore.internal.readBytes
 
-    checkSize(dir(filename).bytes, opts.MaxSizeInBytes, "The file");
-    dataPb = fromJson(join(readlines(filename, Encoding="UTF-8"), newline));
+    bytes = readBytes(filename, opts.MaxSizeInBytes);
+    % A byte order mark at the start of the file is no part of the JSON text.
+    if numel(bytes) >= 3 && isequal(bytes(1:3), uint8([239 187 191]))
+        bytes = bytes(4:end);
+    end
+    dataPb = fromJson(string(native2unicode(bytes, "UTF-8")));
 end

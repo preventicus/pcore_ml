@@ -26,12 +26,12 @@ function sensors = sensorsOut(normalized)
         sensor = normalized(idxSensor);
         sensors(idxSensor).values = sensor.values;
         if ~isempty(sensor.photoplethysmograph)
-            type = struct("wavelengthNm", sensor.photoplethysmograph.wavelength_nm, "color", [], ...
+            sensorType = struct("wavelengthNm", sensor.photoplethysmograph.wavelength_nm, "color", [], ...
                 "channel", sensor.photoplethysmograph.channel);
             if ~isempty(sensor.photoplethysmograph.color)
-                type.color = enumName("color", sensor.photoplethysmograph.color);
+                sensorType.color = enumName("color", sensor.photoplethysmograph.color);
             end
-            sensors(idxSensor).photoplethysmograph = type;
+            sensors(idxSensor).photoplethysmograph = sensorType;
         elseif ~isempty(sensor.accelerometer)
             sensors(idxSensor).accelerometer = struct( ...
                 "type", enumName("accelerometerType", sensor.accelerometer.type), ...

@@ -50,15 +50,16 @@ function packageToolboxFile(context)
     specNumbers = split(specVersion, ".");
     majorMinor = specNumbers(1) + "." + specNumbers(2);
     % The release workflow passes the tag, which starts with "v".
-    version = regexprep(string(getenv("PCORE_ML_VERSION")), "^v", "");
-    if version == ""
-        version = majorMinor + ".0";
+    toolboxVersion = regexprep(string(getenv("PCORE_ML_VERSION")), "^v", "");
+    if toolboxVersion == ""
+        toolboxVersion = majorMinor + ".0";
     end
-    isValid = ~isempty(regexp(version, "^\d+\.\d+\.\d+$", "once")) && startsWith(version, majorMinor + ".");
+    isValid = ~isempty(regexp(toolboxVersion, "^\d+\.\d+\.\d+$", "once")) ...
+        && startsWith(toolboxVersion, majorMinor + ".");
     if ~isValid
         error("pcore:build:invalidVersion", ...
             "The version %s must have three numbers and start with %s, the version of the specification.", ...
-            version, majorMinor);
+            toolboxVersion, majorMinor);
     end
 
     % The LICENSE lies next to the folder toolbox, so both are copied into one folder.
@@ -72,7 +73,7 @@ function packageToolboxFile(context)
     % The identifier names the toolbox for the Add-On Manager and never changes.
     options = matlab.addons.toolbox.ToolboxOptions(stagingFolder, "b9c40306-f539-409b-92d3-150a5e9af243");
     options.ToolboxName = "pcore for MATLAB";
-    options.ToolboxVersion = version;
+    options.ToolboxVersion = toolboxVersion;
     options.Summary = "Read and write pcore, the Preventicus file format for time-based sensor data";
     options.Description = "Reads, writes, compresses and validates pcore data (PPG, accelerometer, ECG) " ...
         + "according to version " + specVersion + " of the specification, " ...
@@ -87,7 +88,7 @@ function packageToolboxFile(context)
     if ~isfolder(outputFolder)
         mkdir(outputFolder);
     end
-    options.OutputFile = fullfile(outputFolder, "pcore-" + version + ".mltbx");
+    options.OutputFile = fullfile(outputFolder, "pcore-" + toolboxVersion + ".mltbx");
     matlab.addons.toolbox.packageToolbox(options);
     fprintf("Wrote %s\n", options.OutputFile);
 end

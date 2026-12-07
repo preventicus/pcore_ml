@@ -1,12 +1,12 @@
 function throwUndecodable(cause, subject, isShowingCause)
     %THROWUNDECODABLE  Report an error of the generated protobuf code as invalid data.
     %
-    %   throwUndecodable(cause, subject) throws pcore:validation:invalidData as
-    %   if it came from the calling function, if CAUSE was thrown by the code
-    %   that matlab-protobuf generated (its identifiers start with
-    %   "protobuf:"): the content is then truncated, damaged or not pcore data.
-    %   SUBJECT names the content in the message, e.g. "The bytes". Every other
-    %   error is rethrown unchanged.
+    %   throwUndecodable(cause, subject, isShowingCause) throws
+    %   pcore:validation:invalidData as if it came from the calling function,
+    %   if CAUSE was thrown by the code that matlab-protobuf generated (its
+    %   identifiers start with "protobuf:"): the content is then truncated,
+    %   damaged or not pcore data. SUBJECT names the content in the message,
+    %   e.g. "The data". Every other error is rethrown unchanged.
     %
     %   ISSHOWINGCAUSE appends the message of CAUSE. Set it only for bytes,
     %   where that message holds field numbers and positions. For JSON text it
@@ -18,6 +18,8 @@ function throwUndecodable(cause, subject, isShowingCause)
         isShowingCause (1,1) logical
     end
 
+    import pcore.internal.invalidDataError
+
     if ~startsWith(cause.identifier, "protobuf:")
         rethrow(cause);
     end
@@ -27,5 +29,5 @@ function throwUndecodable(cause, subject, isShowingCause)
     else
         text = text + ".";
     end
-    throwAsCaller(MException("pcore:validation:invalidData", "%s", text));
+    throwAsCaller(invalidDataError("%s", text));
 end

@@ -22,16 +22,16 @@ function idxStarts = findSectionStarts(timestamps)
         idxStarts = zeros(0, 1);
         return
     end
-    durations = diff(timestamps);
-    if isempty(durations)
+    durationsMs = diff(timestamps);
+    if isempty(durationsMs)
         idxStarts = 1;
         return
     end
 
-    % durations(k) lies between the timestamps k and k+1.
-    idxRunStarts = find([true; durations(2:end) ~= durations(1:end-1)]);
+    % durationsMs(k) lies between the timestamps k and k+1.
+    idxRunStarts = find([true; durationsMs(2:end) ~= durationsMs(1:end-1)]);
     nRuns = numel(idxRunStarts);
-    isSingleRun = diff([idxRunStarts; numel(durations) + 1]) == 1;
+    isRunOfOne = diff([idxRunStarts; numel(durationsMs) + 1]) == 1;
 
     idxStarts = zeros(nRuns, 1);
     idxStarts(1) = 1;
@@ -42,7 +42,7 @@ function idxStarts = findSectionStarts(timestamps)
         % timestamp behind it starts a new section.
         nSections = nSections + 1;
         idxStarts(nSections) = idxRunStarts(idxRun) + 1;
-        if isSingleRun(idxRun)
+        if isRunOfOne(idxRun)
             % The run only held the gap between two sections; the next run
             % provides the reference of the new section.
             idxRun = idxRun + 2;

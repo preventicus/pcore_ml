@@ -1,4 +1,4 @@
-function version = minReaderVersion()
+function readerVersion = minReaderVersion()
     %MINREADERVERSION  Oldest version whose libraries read data of this library.
     %
     %   version = minReaderVersion() returns a struct with the uint32 fields
@@ -12,5 +12,5 @@ function version = minReaderVersion()
     %
     %   See also pcore.specVersion, pcore.internal.validateVersion.
 
-    version = struct("major", uint32(2), "minor", uint32(1), "patch", uint32(0));
+    readerVersion = struct("major", uint32(2), "minor", uint32(1), "patch", uint32(0));
 end

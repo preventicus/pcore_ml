@@ -4,8 +4,8 @@ function normalized = normalizeDataPb(dataPb)
     %   normalized = normalizeDataPb(dataPb) returns a struct with the fields
     %     metadata   [] or the protobuf form, see metadataIn
     %     container  [] if there is no compressed_timestamps_container, else a
-    %                struct with firstMs (int64 scalar) and the int64 columns
-    %                outerMs, innerMs and sectionsSizes
+    %                struct with firstMs (uint64 scalar, as in the proto file)
+    %                and the int64 columns outerMs, innerMs and sectionsSizes
     %     sensors    column struct array with compressed values, see
     %                normalizeSensors
     %
@@ -13,7 +13,8 @@ function normalized = normalizeDataPb(dataPb)
     %   use the names of the proto file or lowerCamelCase. The durations and
     %   sizes are returned as int64, because the pcore specification requires
     %   64-bit arithmetic for them. The rules of the specification are not
-    %   checked here, see validateCompressed.
+    %   checked here, see validateCompressed. This includes a first timestamp
+    %   beyond int64: rejecting it here would come before the version rule.
     %
     %   See also pcore.internal.normalizeData, pcore.internal.validateCompressed.
 
@@ -21,7 +22,6 @@ function normalized = normalizeDataPb(dataPb)
         dataPb (1,1) struct
     end
 
-    import pcore.internal.castInteger
     import pcore.internal.getField
     import pcore.internal.metadataIn
     import pcore.internal.normalizeSensors
@@ -35,15 +35,17 @@ function normalized = normalizeDataPb(dataPb)
     containerPb = getField(dataPb, ["compressed_timestamps_container", "compressedTimestampsContainer"]);
     if isstruct(containerPb) && isscalar(containerPb)
         container = struct();
-        firstMs = scalarInteger(getField(containerPb, ["first_unix_timestamp_ms", "firstUnixTimestampMs"]), ...
+        % The first timestamp keeps the class of the proto file. Whether it fits
+        % into int64, in which timestamps are handled, is a matter of the
+        % rules and their order, so validateCompressed checks it.
+        container.firstMs = scalarInteger( ...
+            getField(containerPb, ["first_unix_timestamp_ms", "firstUnixTimestampMs"]), ...
             "uint64", "first_unix_timestamp_ms", 0);
-        % Timestamps are handled as int64, see the arithmetic rule of the specification.
-        container.firstMs = castInteger(firstMs, "int64", "first_unix_timestamp_ms");
-        container.outerMs = durationsIn(containerPb, ...
+        container.outerMs = repeatedUint32In(containerPb, ...
             ["outer_sections_durations_ms", "outerSectionsDurationsMs"]);
-        container.innerMs = durationsIn(containerPb, ...
+        container.innerMs = repeatedUint32In(containerPb, ...
             ["inner_sections_durations_ms", "innerSectionsDurationsMs"]);
-        container.sectionsSizes = durationsIn(containerPb, ["sections_sizes", "sectionsSizes"]);
+        container.sectionsSizes = repeatedUint32In(containerPb, ["sections_sizes", "sectionsSizes"]);
         normalized.container = container;
     elseif ~isempty(containerPb)
         throwInvalidData("The compressed_timestamps_container must be a scalar struct.");
@@ -52,8 +54,8 @@ function normalized = normalizeDataPb(dataPb)
     normalized.sensors = normalizeSensors(getField(dataPb, "sensors"), "compressed");
 end
 
-function values = durationsIn(containerPb, names)
-    %DURATIONSIN  Read a repeated uint32 field as int64 column.
+function values = repeatedUint32In(containerPb, names)
+    %REPEATEDUINT32IN  Read a repeated uint32 field as int64 column.
 
     arguments
         containerPb (1,1) struct

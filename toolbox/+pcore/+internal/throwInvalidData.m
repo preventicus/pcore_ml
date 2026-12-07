@@ -16,5 +16,7 @@ function throwInvalidData(message, formatArgs)
         formatArgs
     end
 
-    throwAsCaller(MException("pcore:validation:invalidData", message, formatArgs{:}));
+    import pcore.internal.invalidDataError
+
+    throwAsCaller(invalidDataError(message, formatArgs{:}));
 end

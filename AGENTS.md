@@ -20,7 +20,8 @@ Run from the project root in MATLAB.
 | Generate `toolbox/+pcore/+pb` again | `buildtool generate` |
 | Toolbox file `release/pcore-<version>.mltbx` | `buildtool package` |
 
-The tests add `toolbox` to the path with a `PathFixture`. Do not call `addpath` in code or tests.
+The test classes derive from `tests/PcoreTestCase.m`, which adds `toolbox` to the path with a
+`PathFixture` and finds the files of `tests/fixtures`. Do not call `addpath` in code or tests.
 
 `tests/SpecTest.m` runs the 210 language-independent cases of the specification. It needs a
 checkout of the pcore repository at the pinned tag and looks in `PCORE_SPEC_DIR`, then
@@ -41,6 +42,8 @@ tests/fixtures/         files written by the TypeScript library pcore_ts
 resources/codeAnalyzerConfiguration.json
 .github/workflows/checks.yml  buildtool on Linux, Windows and macOS, the tests with R2022b
 .github/workflows/release.yml a tag v<version> builds the toolbox file into a draft release
+.github/actions/setup/        steps of both workflows: specification for SpecTest, MATLAB
+.github/dependabot.yml        proposes new versions of the pinned actions
 ```
 
 ## Releases
@@ -51,6 +54,13 @@ number of the specification only stands for changes of its text). The tag `v<ver
 only place where it is written; `buildtool package` checks it against `.pcore-version`. The
 identifier of the toolbox in `buildfile.m` must never change, or an update installs as a second
 toolbox. Only tag a commit of the default branch whose checks have passed.
+
+**Workflows.** Every action of others is pinned to a commit with the version as a comment
+(`uses: owner/action@<sha> # v1.2.3`), never to a tag, which can be moved to other code;
+Dependabot proposes updates. Workflows are read-only (`contents: read`) and check out with
+`persist-credentials: false`. Only the job `publish` of `release.yml` may write, and it runs
+neither code of this repository nor an action that is not from GitHub itself. Keep it that way:
+anything that builds or tests belongs in another job.
 
 ## Sources of truth
 
@@ -84,9 +94,9 @@ accepted. Validation and compression only ever see the normalized form.
 `readJson`, `fromJson`) returns validated compressed data (`dataPb`); decompressed JSON is
 compressed for that. `read` and `decode` have `Validate=false`, all four have `MaxSizeInBytes`.
 Everything that writes (`write`, `encode`, `writeJson`, `toJson`) takes `dataPb`
-and rejects decompressed data, except that `toJson` also shows decompressed data in the
-decompressed form without validation, so that data of legacy files can be shown. `toDataPb` is
-the one place that decides what goes out:
+and rejects decompressed data, except that `toJson` and `writeJson` also show decompressed
+data in the decompressed form without validation, so that data of legacy files can be shown.
+`toDataPb` is the one place that decides what goes out:
 - *Binary* (`write`, `encode`): the specification only lets a library write data that it has
   compressed itself, and a struct does not tell its origin. So `toDataPb(data, "write")` returns
   `compress(decompress(data))`. Never replace this with a version check.
@@ -189,9 +199,15 @@ must report nothing. Beyond that:
 - Inside the namespace, call other functions through specific imports
   (`import pcore.internal.getField`), no wildcard imports. Tests call fully qualified names.
 - `string` and double quotes; names in lowerCamelCase with `n...`, `idx...`, `is`/`has...`; no
-  `i`/`j`; no variable named like a built-in; physical units in names (`outerMs`, `offsetMin`).
+  `i`/`j`; no variable named like a built-in (the list is `NoShadowedBuiltins` of the
+  analyzer, and `type`, which the generated code uses and the analyzer therefore cannot
+  check); physical units in names (`outerMs`, `offsetMin`).
 - Three-part error identifiers; throw the three validation errors only through
-  `throwInvalidData`, `throwWrongValue` and `throwUnsupportedVersion`.
+  `throwInvalidData`, `throwWrongValue` and `throwUnsupportedVersion`. A helper that throws as
+  its caller itself (`checkSize`, `toDataPb`, `throwUndecodable`) takes the error from
+  `invalidDataError` instead, so that the identifier is written in one place only.
+- Files are read through `readBytes` and written through `replaceFile`; both report a file
+  that cannot be used as `pcore:file:cannotRead` or `pcore:file:cannotWrite`.
 - Error messages name the field, never a value of the data: they end up in logs, and the data
   is health data and device identifiers. Allowed are the index of a sensor, counts, sizes, the
   file name, the version in `unsupportedVersion` and the identification of rule 10. Never pass

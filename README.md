@@ -102,7 +102,7 @@ with `pcore:validation:unsupportedVersion`, before anything else is checked:
 - `pcore.write` and `pcore.encode` compress again, so the same holds for them. Data that was read
   from an older file is saved as data of this version; fields of a newer version that this
   library does not know are never written.
-- JSON is a view: every data that may be read may be shown in both JSON forms, with its own
+- JSON is a view: all data that may be read may be shown in both JSON forms, with its own
   versions. `pcore.decompress` also keeps both versions of the data that was read.
 
 A version is supported if it has the same major number and not a higher minor number than
@@ -201,8 +201,8 @@ the newest MATLAB release on Linux, Windows and macOS, and the tests with R2022b
 `buildtool package` writes the toolbox file `release/pcore-<version>.mltbx`. For a release, merge
 into the default branch, wait for the checks and push a tag `v<version>`, e.g. `v2.3.0`, then
 `v2.3.1` for the next release for the same specification. `.github/workflows/release.yml` runs
-the checks again, builds the toolbox file and attaches it to a draft release on GitHub, which you
-publish there.
+all checks again (Linux, Windows, macOS and R2022b), builds the toolbox file and attaches it to a
+draft release on GitHub, which you publish there.
 
 ## License
 

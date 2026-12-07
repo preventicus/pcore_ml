@@ -1,4 +1,4 @@
-classdef CompressionTest < matlab.unittest.TestCase
+classdef CompressionTest < PcoreTestCase
     %COMPRESSIONTEST  Tests of compression and validation beyond the specification.
     %
     %   The test cases of the pcore specification (see SpecTest) cannot cover
@@ -12,14 +12,6 @@ classdef CompressionTest < matlab.unittest.TestCase
         % Seeds of the random timelines.
         Seed = {1, 2, 3, 4, 5}
         NonFinite = struct("nan", NaN, "positiveInfinity", Inf, "negativeInfinity", -Inf)
-    end
-
-    methods (TestClassSetup)
-        function addToolboxToPath(testCase)
-            import matlab.unittest.fixtures.PathFixture
-            projectFolder = fileparts(fileparts(mfilename("fullpath")));
-            testCase.applyFixture(PathFixture(fullfile(projectFolder, "toolbox")));
-        end
     end
 
     methods (Test)
@@ -57,6 +49,32 @@ classdef CompressionTest < matlab.unittest.TestCase
             testCase.verifyEqual(restored.metadata.timezoneOffsetMin, int32(-300));
             testCase.verifyEqual(restored.metadata.device, data.metadata.device);
             testCase.verifyEqual(restored.metadata.pcoreVersion, pcore.specVersion());
+        end
+
+        function optionAsCellDoesNotDropOtherOptions(testCase)
+            % struct("field", {}) would create no struct at all and lose the offset.
+            sensor = pcore.ecgSensor(int64([5; 6; 7]));
+
+            data = pcore.makeData([1; 2; 3], sensor, TimezoneOffsetMin=60, Device={});
+            ppg = pcore.ppgSensor(int64(1), Color={}, Channel=2);
+
+            testCase.verifyEqual(data.metadata.timezoneOffsetMin, int32(60));
+            testCase.verifyEqual(ppg.photoplethysmograph.channel, uint32(2));
+        end
+
+        function rejectsOptionAsCell(testCase)
+            sensor = pcore.ecgSensor(int64([5; 6; 7]));
+            devices = {struct("name", "a"), struct("name", "b")};
+
+            testCase.verifyError(@() pcore.makeData([1; 2; 3], sensor, Device=devices), ...
+                "pcore:validation:invalidData");
+            testCase.verifyError(@() pcore.ppgSensor(int64(1), Color={"RED", "GREEN"}), ...
+                "pcore:validation:wrongValue");
+            testCase.verifyError(@() pcore.ppgSensor(int64(1), WavelengthNm={500, 600}), ...
+                "pcore:validation:wrongValue");
+            testCase.verifyError(@() pcore.accSensor(int64(1), "X_COORDINATE", Channel={1, 2}), ...
+                "pcore:validation:wrongValue");
+            testCase.verifyError(@() pcore.ecgSensor(int64(1), Channel={1, 2}), "pcore:validation:wrongValue");
         end
 
         function compressRejectsNonFiniteDouble(testCase, NonFinite) %#ok<naming.variable.casing> must match the name of the TestParameter property
@@ -181,9 +199,9 @@ classdef CompressionTest < matlab.unittest.TestCase
         function specVersionMatchesPinnedTag(testCase)
             projectFolder = fileparts(fileparts(mfilename("fullpath")));
             tag = strip(string(fileread(fullfile(projectFolder, ".pcore-version"))));
-            version = pcore.specVersion();
+            implemented = pcore.specVersion();
 
-            testCase.verifyEqual("v" + version.major + "." + version.minor + "." + version.patch, tag);
+            testCase.verifyEqual("v" + implemented.major + "." + implemented.minor + "." + implemented.patch, tag);
         end
     end
 

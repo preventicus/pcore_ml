@@ -1,4 +1,4 @@
-classdef JsonTest < matlab.unittest.TestCase
+classdef JsonTest < PcoreTestCase
     %JSONTEST  Tests of the decompressed JSON form; CodecTest covers the compressed one.
     %
     %   The fixture dataWrite.pcore.json was written by the pcore library for
@@ -76,14 +76,6 @@ classdef JsonTest < matlab.unittest.TestCase
             "compressedDevice", "{""compressedTimestampsContainer"":{},""metadata"":{""device"":{""id"":4711}}}")
     end
 
-    methods (TestClassSetup)
-        function addToolboxToPath(testCase)
-            import matlab.unittest.fixtures.PathFixture
-            projectFolder = fileparts(fileparts(mfilename("fullpath")));
-            testCase.applyFixture(PathFixture(fullfile(projectFolder, "toolbox")));
-        end
-    end
-
     methods (Test)
         function readsFileOfTypeScriptLibrary(testCase)
             data = pcore.decompress(pcore.readJson(JsonTest.fixture("dataWrite.pcore.json")));
@@ -125,11 +117,14 @@ classdef JsonTest < matlab.unittest.TestCase
         end
 
         function roundTripKeepsEveryBit(testCase)
-            intValues = [int64(-9007199254740993); int64(9007199254740993); int64(0); intmax("int64")];
+            % 2^53 + 1 is the first integer that a double cannot hold. It is
+            % formed in int64, because a literal would be rounded to 2^53.
+            beyondDouble = int64(9007199254740992) + 1;
+            intValues = [-beyondDouble; beyondDouble; int64(0); intmax("int64")];
             doubleValues = [0.1; 1 / 3; 1e300; -2.5e-7];
             sensors = [pcore.ppgSensor(intValues, Color="GREEN", Channel=3); ...
                 pcore.accSensor(doubleValues, "Y_COORDINATE")];
-            data = pcore.makeData(9007199254740993 + int64([0; 1; 2; 4e9]), sensors, TimezoneOffsetMin=60, ...
+            data = pcore.makeData(beyondDouble + int64([0; 1; 2; 4e9]), sensors, TimezoneOffsetMin=60, ...
                 Device=struct("name", "a ""quoted"" name 12345678901234567890"));
 
             compact = pcore.fromJson(pcore.toJson(data));
@@ -316,6 +311,18 @@ classdef JsonTest < matlab.unittest.TestCase
                 "pcore:file:cannotWrite");
         end
 
+        function keepsTextThatLooksLikePlaceholder(testCase)
+            % toJson marks the places of the number arrays with placeholders.
+            data = pcore.makeData([1; 2], pcore.ecgSensor([0.1; 1 / 3]), ...
+                Device=struct("name", "@pcore-array-0@"));
+
+            text = pcore.toJson(data);
+
+            testCase.verifySubstring(text, """name"":""@pcore-array-0@""");
+            testCase.verifySubstring(text, """timestamps"":[1,2]");
+            testCase.verifyEqual(pcore.fromJson(text), pcore.compress(data));
+        end
+
         function rejectsNonFiniteDouble(testCase)
             data = pcore.makeData([1; 2], pcore.ecgSensor([1; NaN]));
 
@@ -334,11 +341,6 @@ classdef JsonTest < matlab.unittest.TestCase
             %WITHMETADATA  Decompressed JSON of one ECG sensor with the given metadata.
             text = "{""metadata"":" + metadata + ",""timestamps"":[1,2],""sensors"":[" ...
                 + "{""valuesType"":""intValuesContainer"",""values"":[3,4],""electrocardiogram"":{}}]}";
-        end
-
-        function file = fixture(name)
-            %FIXTURE  Full name of a file in the folder fixtures.
-            file = fullfile(fileparts(mfilename("fullpath")), "fixtures", name);
         end
     end
 end

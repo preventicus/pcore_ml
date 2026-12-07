@@ -1,11 +1,13 @@
 name: Checks
 
 # Runs the checks of AGENTS.md on every pull request and on pushes to main.
+# The release workflow calls it, so that a release needs all of these checks.
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 # Read-only token: the checks only read files. Pull requests from forks run with
 # their own code, so the workflow must not get write access or secrets.
@@ -17,6 +19,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Actions of others are pinned to a commit, because a tag such as v3 can be moved
+# to other code. The comment names the version; Dependabot proposes new ones.
+#
 # MATLAB needs no license secret here: the MATLAB actions license it themselves
 # in a public repository.
 jobs:
@@ -32,31 +37,19 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
-
-      - name: Read the version of the specification
-        id: spec
-        shell: bash
-        run: echo "tag=$(tr -d '[:space:]' < .pcore-version)" >> "$GITHUB_OUTPUT"
-
-      # SpecTest runs the test cases of the specification and looks for them here
-      - name: Check out the pcore specification
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          repository: preventicus/pcore
-          ref: ${{ steps.spec.outputs.tag }}
-          path: build/pcore-spec
+          # the token is not needed after the checkout and must not stay in .git/config
+          persist-credentials: false
 
-      - name: Set up MATLAB
-        uses: matlab-actions/setup-matlab@v3
-        with:
-          release: latest
-          cache: true
+      # the specification for SpecTest and MATLAB, see .github/actions/setup
+      - name: Set up MATLAB and the pcore specification
+        uses: ./.github/actions/setup
 
       # the generated protobuf classes are part of the repository, so buildtool generate is not run
       # here: it needs matlab-protobuf and protoc and would replace the committed code
       - name: Code Analyzer and tests
-        uses: matlab-actions/run-build@v3
+        uses: matlab-actions/run-build@00dc868bd6ab21ae754b8aab0c78889f8b11a5f0 # v3.5.0
 
   # The oldest release that the README promises. Its build tool lacks the tasks
   # of buildfile.m, so only the tests run.
@@ -66,27 +59,18 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
-
-      - name: Read the version of the specification
-        id: spec
-        shell: bash
-        run: echo "tag=$(tr -d '[:space:]' < .pcore-version)" >> "$GITHUB_OUTPUT"
-
-      - name: Check out the pcore specification
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          repository: preventicus/pcore
-          ref: ${{ steps.spec.outputs.tag }}
-          path: build/pcore-spec
+          # the token is not needed after the checkout and must not stay in .git/config
+          persist-credentials: false
 
-      - name: Set up MATLAB
-        uses: matlab-actions/setup-matlab@v3
+      # the specification for SpecTest and MATLAB, see .github/actions/setup
+      - name: Set up MATLAB and the pcore specification
+        uses: ./.github/actions/setup
         with:
           release: R2022b
-          cache: true
 
       - name: Tests
-        uses: matlab-actions/run-tests@v3
+        uses: matlab-actions/run-tests@27b07901ca84415a3e054326b7e34b9ffb6b6517 # v3.4.0
         with:
           select-by-folder: tests

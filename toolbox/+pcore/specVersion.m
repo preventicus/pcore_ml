@@ -1,4 +1,4 @@
-function version = specVersion()
+function implemented = specVersion()
     %SPECVERSION  Version of the pcore specification that this library implements.
     %
     %   version = pcore.specVersion() returns a struct with the uint32 fields
@@ -9,5 +9,5 @@ function version = specVersion()
     %   The version must match the tag in the file .pcore-version of the
     %   repository.
 
-    version = struct("major", uint32(2), "minor", uint32(3), "patch", uint32(0));
+    implemented = struct("major", uint32(2), "minor", uint32(3), "patch", uint32(0));
 end

@@ -32,6 +32,11 @@ function replaceFile(filename, bytes)
     end
 
     target = followLink(filename);
+    % movefile would move the temporary file into a folder of that name
+    % instead of failing, and leave a file with data that nobody knows of.
+    if isfolder(target)
+        error("pcore:file:cannotWrite", "The file ""%s"" cannot be written: it is a folder.", filename);
+    end
     [~, temporarySuffix] = fileparts(tempname);
     temporaryFile = target + ".tmp-" + temporarySuffix;
 

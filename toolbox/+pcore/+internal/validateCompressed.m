@@ -1,4 +1,4 @@
-function validateCompressed(data)
+function decompressedValues = validateCompressed(data)
     %VALIDATECOMPRESSED  Check whether compressed data may be decompressed.
     %
     %   validateCompressed(data) checks the version rule and then the twelve
@@ -10,6 +10,11 @@ function validateCompressed(data)
     %
     %   In addition to the specification, the last timestamp must fit into
     %   int64 (checked after rule 7), because timestamps are handled as int64.
+    %
+    %   decompressedValues = validateCompressed(data) also returns what rule 8
+    %   had to compute, so that pcore.decompress does not compute it again: a
+    %   cell column with the decompressed values of every sensor with integer
+    %   values ([] for the others).
     %
     %   See also pcore.internal.validateDecompressed, pcore.internal.normalizeDataPb.
 
@@ -90,16 +95,17 @@ function validateCompressed(data)
     % saturates exactly at the largest timestamp, which is valid. All terms are
     % at least 0 and the product is below 2^64; a sum that saturates at
     % intmax("uint64") is beyond int64 as well.
-    lastMs = uint64(container.firstMs) + sum(uint64(outerMs), "native") ...
+    lastMs = container.firstMs + sum(uint64(outerMs), "native") ...
         + uint64(sectionsSizes(end) - 1) * uint64(innerMs(end));
     if lastMs > uint64(intmax("int64"))
         throwWrongValue("The last timestamp does not fit into int64.");
     end
 
     % Rule 8
+    decompressedValues = cell(nSensors, 1);
     for idxSensor = 1:nSensors
         if isinteger(sensors(idxSensor).values)
-            [~, hasOverflow] = decompressIntValues(sensors(idxSensor).values);
+            [decompressedValues{idxSensor}, hasOverflow] = decompressIntValues(sensors(idxSensor).values);
             if hasOverflow
                 throwWrongValue("A decompressed value of sensor %d does not fit into int64.", idxSensor);
             end

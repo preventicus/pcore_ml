@@ -1,4 +1,4 @@
-function validateDecompressed(data)
+function [container, compressedValues] = validateDecompressed(data)
     %VALIDATEDECOMPRESSED  Check whether decompressed data may be compressed.
     %
     %   validateDecompressed(data) checks the version rule and then the twelve
@@ -7,6 +7,13 @@ function validateDecompressed(data)
     %   library does not support throws pcore:validation:unsupportedVersion,
     %   structural problems throw pcore:validation:invalidData, values outside
     %   of their range throw pcore:validation:wrongValue.
+    %
+    %   [container, compressedValues] = validateDecompressed(data) also returns
+    %   what rules 5 and 6 had to compute, so that pcore.compress does not
+    %   compute it again: the compressed timestamps as a struct with firstMs,
+    %   outerMs, innerMs and sectionsSizes, and a cell column with the
+    %   compressed values of every sensor with integer values ([] for the
+    %   others).
     %
     %   See also pcore.internal.validateCompressed, pcore.internal.normalizeData.
 
@@ -60,16 +67,20 @@ function validateDecompressed(data)
 
     % Rule 5: the durations are stored as uint32.
     maxDurationMs = double(intmax("uint32"));
-    [~, outerMs, innerMs] = compressTimestamps(timestamps);
+    [firstMs, outerMs, innerMs, sectionsSizes] = compressTimestamps(timestamps);
     if any(outerMs > maxDurationMs) || any(innerMs > maxDurationMs)
         throwWrongValue("The time between two timestamps or two sections must be at most %d ms.", ...
             maxDurationMs);
     end
 
+    container = struct("firstMs", firstMs, "outerMs", outerMs, "innerMs", innerMs, ...
+        "sectionsSizes", sectionsSizes);
+
     % Rule 6
+    compressedValues = cell(nSensors, 1);
     for idxSensor = 1:nSensors
         if isinteger(sensors(idxSensor).values)
-            [~, hasOverflow] = compressIntValues(sensors(idxSensor).values);
+            [compressedValues{idxSensor}, hasOverflow] = compressIntValues(sensors(idxSensor).values);
             if hasOverflow
                 throwWrongValue("A difference between two values of sensor %d does not fit into int64.", ...
                     idxSensor);

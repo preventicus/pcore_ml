@@ -30,12 +30,13 @@ function dataPb = toDataPb(data, purpose)
     import pcore.compress
     import pcore.decompress
     import pcore.internal.dataPbOut
+    import pcore.internal.invalidDataError
     import pcore.internal.isCompressedForm
     import pcore.internal.normalizeDataPb
     import pcore.internal.validateCompressed
 
     if ~isCompressedForm(data)
-        throwAsCaller(MException("pcore:validation:invalidData", ...
+        throwAsCaller(invalidDataError( ...
             "The data must be compressed data. Convert decompressed data with pcore.compress first."));
     end
     if purpose == "write"

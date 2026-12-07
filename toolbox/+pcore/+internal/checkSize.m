@@ -12,8 +12,10 @@ function checkSize(nBytes, maxSizeInBytes, subject)
         subject (1,1) string
     end
 
+    import pcore.internal.invalidDataError
+
     if nBytes > maxSizeInBytes
-        throwAsCaller(MException("pcore:validation:invalidData", ...
+        throwAsCaller(invalidDataError( ...
             "%s is larger than the maximum of %d bytes given in the options.", subject, maxSizeInBytes));
     end
 end

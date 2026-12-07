@@ -38,7 +38,7 @@ function number = enumNumber(kind, value)
     idxName = find(names == name, 1);
     if ~isempty(idxName)
         number = int32(idxName - 1);
-    elseif ~isempty(regexp(name, "^\d+$", "once"))
+    elseif ~isempty(regexp(name, "^-?\d+$", "once"))
         % Unknown enum numbers are kept as text of the number, see enumName.
         number = scalarInteger(double(name), "int32", kind, 0);
     else

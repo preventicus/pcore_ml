@@ -37,7 +37,6 @@ function data = decompress(dataPb)
         dataPb (1,1) struct
     end
 
-    import pcore.internal.decompressIntValues
     import pcore.internal.decompressTimestamps
     import pcore.internal.metadataOut
     import pcore.internal.normalizeDataPb
@@ -45,19 +44,22 @@ function data = decompress(dataPb)
     import pcore.internal.validateCompressed
 
     normalized = normalizeDataPb(dataPb);
-    validateCompressed(normalized);
+    % Rule 8 needs the decompressed values, so the validation returns them
+    % instead of computing them a second time here.
+    decompressedValues = validateCompressed(normalized);
 
     container = normalized.container;
     sensors = normalized.sensors;
     for idxSensor = 1:numel(sensors)
         if isinteger(sensors(idxSensor).values)
-            sensors(idxSensor).values = decompressIntValues(sensors(idxSensor).values);
+            sensors(idxSensor).values = decompressedValues{idxSensor};
         end
     end
 
     data = struct();
     data.metadata = metadataOut(normalized.metadata);
-    data.timestamps = decompressTimestamps(container.firstMs, container.outerMs, ...
+    % The validation has made sure that all timestamps fit into int64.
+    data.timestamps = decompressTimestamps(int64(container.firstMs), container.outerMs, ...
         container.innerMs, container.sectionsSizes);
     data.sensors = sensorsOut(sensors);
 end

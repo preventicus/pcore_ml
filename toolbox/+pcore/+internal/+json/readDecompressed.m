@@ -161,24 +161,24 @@ function sensor = sensorOf(node, isIntValues, idxSensor)
     [acc, hasAcc] = member(node, "accelerometer");
     [ecg, hasEcg] = member(node, "electrocardiogram");
     if hasPpg
-        type = struct();
+        sensorType = struct();
         [color, hasColor] = member(ppg, "color");
         [wavelengthNm, hasWavelength] = member(ppg, "wavelengthNm");
         if hasColor
-            type.color = enumOf("color", color);
+            sensorType.color = enumOf("color", color);
         elseif hasWavelength
-            type.wavelengthNm = numberOf(wavelengthNm);
+            sensorType.wavelengthNm = numberOf(wavelengthNm);
         end
-        type.channel = channelOf(ppg);
-        sensor.photoplethysmograph = type;
+        sensorType.channel = channelOf(ppg);
+        sensor.photoplethysmograph = sensorType;
     elseif hasAcc
-        type = struct();
+        sensorType = struct();
         [accelerometerType, hasType] = member(acc, "type");
         if hasType
-            type.type = enumOf("accelerometerType", accelerometerType);
+            sensorType.type = enumOf("accelerometerType", accelerometerType);
         end
-        type.channel = channelOf(acc);
-        sensor.accelerometer = type;
+        sensorType.channel = channelOf(acc);
+        sensor.accelerometer = sensorType;
     elseif hasEcg
         sensor.electrocardiogram = struct("channel", channelOf(ecg));
     end

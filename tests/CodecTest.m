@@ -1,4 +1,4 @@
-classdef CodecTest < matlab.unittest.TestCase
+classdef CodecTest < PcoreTestCase
     %CODECTEST  Tests of binary *.pcore files and of the compressed JSON form.
     %
     %   The fixture dataWrite.pcore was written by the pcore library for
@@ -7,12 +7,9 @@ classdef CodecTest < matlab.unittest.TestCase
     %
     %   All comparisons are exact, because pcore is a lossless format.
 
-    methods (TestClassSetup)
-        function addToolboxToPath(testCase)
-            import matlab.unittest.fixtures.PathFixture
-            projectFolder = fileparts(fileparts(mfilename("fullpath")));
-            testCase.applyFixture(PathFixture(fullfile(projectFolder, "toolbox")));
-        end
+    properties (TestParameter)
+        % Accelerometer types that have no name in this version.
+        UnnamedType = {99, -1, double(intmin("int32"))}
     end
 
     methods (Test)
@@ -141,6 +138,90 @@ classdef CodecTest < matlab.unittest.TestCase
             testCase.verifyError(@() pcore.write(dataPb, file), "pcore:file:cannotWrite");
         end
 
+        function rejectsFolderAsFile(testCase)
+            % Without the check, the data would land in a file inside of the folder.
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            target = fullfile(folder.Folder, "results");
+            mkdir(target);
+            dataPb = pcore.compress(CodecTest.exampleData());
+
+            testCase.verifyError(@() pcore.write(dataPb, target), "pcore:file:cannotWrite");
+            testCase.verifyError(@() pcore.writeJson(dataPb, target), "pcore:file:cannotWrite");
+            testCase.verifyEqual(string({dir(target).name}), [".", ".."]);
+            testCase.verifyEqual(string({dir(folder.Folder).name}), [".", "..", "results"]);
+        end
+
+        function handlesEnumNumberWithoutName(testCase, UnnamedType) %#ok<naming.variable.casing> must match the name of the TestParameter property
+            % As in pcore_ts and pcore_cpp, only TYPE_UNSPECIFIED is rejected:
+            % a number of a newer version is valid, also a negative one.
+            dataPb = pcore.compress(pcore.makeData([1; 2; 3], pcore.accSensor(int64([5; 6; 7]), "X_COORDINATE")));
+            dataPb.sensors(1).accelerometer.type = int32(UnnamedType);
+
+            data = pcore.decompress(dataPb);
+            text = pcore.toJson(dataPb);
+
+            testCase.verifyEqual(pcore.inspect(dataPb).sensorNames, "acc_type" + UnnamedType + "_0");
+            testCase.verifySubstring(text, """type"":" + UnnamedType + ",");
+            testCase.verifyEqual(pcore.fromJson(text).sensors(1).accelerometer.type, int32(UnnamedType));
+            testCase.verifyEqual(pcore.decode(pcore.encode(dataPb)).sensors(1).accelerometer.type, int32(UnnamedType));
+            testCase.verifyEqual(pcore.fromTimetable(pcore.toTimetable(data)), data);
+        end
+
+        function reportsFileThatCannotBeRead(testCase)
+            % The binary and the JSON file report it with the same identifier.
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            missing = fullfile(folder.Folder, "missing.pcore");
+
+            testCase.verifyError(@() pcore.read(missing), "pcore:file:cannotRead");
+            testCase.verifyError(@() pcore.readJson(missing), "pcore:file:cannotRead");
+            testCase.verifyError(@() pcore.read(folder.Folder), "pcore:file:cannotRead");
+            testCase.verifyError(@() pcore.readJson(folder.Folder), "pcore:file:cannotRead");
+        end
+
+        function readsJsonFileWithByteOrderMark(testCase)
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            file = fullfile(folder.Folder, "data.pcore.json");
+            dataPb = pcore.compress(CodecTest.exampleData());
+            bytes = [uint8([239 187 191]), unicode2native(pcore.toJson(dataPb), "UTF-8")];
+            fileId = fopen(file, "w");
+            fwrite(fileId, bytes, "uint8");
+            fclose(fileId);
+
+            testCase.verifyEqual(pcore.readJson(file), dataPb);
+            testCase.verifyError(@() pcore.readJson(file, MaxSizeInBytes=10), "pcore:validation:invalidData");
+        end
+
+        function firstTimestampBeyondInt64FollowsRules(testCase)
+            % The limit of int64 is checked after rule 7, so the version rule
+            % and rule 1 report their own error first.
+            beyond = pcore.compress(CodecTest.exampleData());
+            beyond.compressed_timestamps_container.first_unix_timestamp_ms = intmax("uint64");
+            newer = beyond;
+            newer.metadata.min_reader_version = CodecTest.versionMessage([3, 0, 0]);
+            withoutSensors = beyond;
+            withoutSensors.sensors = withoutSensors.sensors([]);
+
+            testCase.verifyError(@() pcore.decompress(beyond), "pcore:validation:wrongValue");
+            testCase.verifyError(@() pcore.decode(pcore.pb.Data.encode(beyond)), "pcore:validation:wrongValue");
+            testCase.verifyError(@() pcore.decompress(newer), "pcore:validation:unsupportedVersion");
+            testCase.verifyError(@() pcore.decompress(withoutSensors), "pcore:validation:invalidData");
+        end
+
+        function inspectsFirstTimestampBeyondInt64(testCase)
+            % pcore.inspect is for looking at data that the validation rejects.
+            beyond = pcore.compress(CodecTest.exampleData());
+            beyond.compressed_timestamps_container.first_unix_timestamp_ms = intmax("uint64");
+
+            info = pcore.inspect(pcore.decode(pcore.pb.Data.encode(beyond), Validate=false));
+
+            testCase.verifyEqual(info.firstUnixTimestampMs, intmax("int64"));
+            testCase.verifyEqual(info.lastUnixTimestampMs, intmax("int64"));
+            testCase.verifyEqual(info.nElements, int64(4));
+        end
+
         function readsLastTimestampAtLimitOfInt64(testCase)
             % pcore_cpp reads it as well; one millisecond more does not fit.
             timestamps = intmax("int64") - int64([2; 1; 0]);
@@ -161,10 +242,10 @@ classdef CodecTest < matlab.unittest.TestCase
             withColor = struct("timestamps", [1; 2], "sensors", ...
                 struct("values", int64([1; 2]), "photoplethysmograph", struct("color", "x4711")));
 
-            for data = {withOffset, withChannel, withWavelength, withColor}
+            for candidate = {withOffset, withChannel, withWavelength, withColor}
                 message = "";
                 try
-                    pcore.compress(data{1});
+                    pcore.compress(candidate{1});
                 catch cause
                     message = string(cause.message);
                 end
@@ -356,6 +437,9 @@ classdef CodecTest < matlab.unittest.TestCase
 
         function readsNewerDataThatNeedsOlderReader(testCase)
             % Data of the next minor version that this version can still read.
+            import matlab.unittest.fixtures.TemporaryFolderFixture
+            folder = testCase.applyFixture(TemporaryFolderFixture);
+            file = fullfile(folder.Folder, "newer.pcore");
             implemented = pcore.specVersion();
             newer = pcore.compress(CodecTest.exampleData());
             newer.metadata.pcore_version = CodecTest.versionMessage([implemented.major, implemented.minor + 1, 0]);
@@ -364,7 +448,8 @@ classdef CodecTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(pcore.decode(bytes), newer);
             testCase.verifyError(@() pcore.encode(newer), "pcore:validation:unsupportedVersion");
-            testCase.verifyError(@() pcore.write(newer, "unused.pcore"), "pcore:validation:unsupportedVersion");
+            testCase.verifyError(@() pcore.write(newer, file), "pcore:validation:unsupportedVersion");
+            testCase.verifyFalse(isfile(file));
             shown = pcore.fromJson(pcore.toJson(newer, Form="compressed"));
             testCase.verifyEqual(shown, newer);
             data = pcore.decompress(newer);
@@ -516,20 +601,15 @@ classdef CodecTest < matlab.unittest.TestCase
             dataPb.metadata.min_reader_version = [];
         end
 
-        function message = versionMessage(version)
+        function message = versionMessage(numbers)
             %VERSIONMESSAGE  Version message of [major minor patch] or of a version struct.
-            if isstruct(version)
-                version = [version.major, version.minor, version.patch];
+            if isstruct(numbers)
+                numbers = [numbers.major, numbers.minor, numbers.patch];
             end
             message = pcore.pb.Version.new();
-            message.major = uint32(version(1));
-            message.minor = uint32(version(2));
-            message.patch = uint32(version(3));
-        end
-
-        function file = fixture(name)
-            %FIXTURE  Full name of a file in the folder fixtures.
-            file = fullfile(fileparts(mfilename("fullpath")), "fixtures", name);
+            message.major = uint32(numbers(1));
+            message.minor = uint32(numbers(2));
+            message.patch = uint32(numbers(3));
         end
 
         function bytes = fixtureBytes()
@@ -541,11 +621,15 @@ classdef CodecTest < matlab.unittest.TestCase
 
         function data = exampleData()
             %EXAMPLEDATA  Data with integers beyond 2^53, a gap and metadata.
-            intValues = [int64(-9007199254740993); int64(9007199254740993); int64(0); intmax("int64")];
+            % 2^53 + 1 is the first integer that a double cannot hold. It is
+            % formed in int64, because a literal would be rounded to 2^53.
+            beyondDouble = int64(9007199254740992) + 1;
+            intValues = [-beyondDouble; beyondDouble; int64(0); intmax("int64")];
             doubleValues = [0.1; 1 / 3; 1e300; -2.5e-7];
             sensors = [pcore.ppgSensor(intValues, WavelengthNm=530, Channel=3); ...
                 pcore.accSensor(doubleValues, "Y_COORDINATE")];
-            data = pcore.makeData([9007199254740993; 9007199254740994; 9007199254740995; 9007199258740993], sensors, TimezoneOffsetMin=-300, ...
+            timestamps = beyondDouble + int64([0; 1; 2; 4000000]);
+            data = pcore.makeData(timestamps, sensors, TimezoneOffsetMin=-300, ...
                 Device=struct("name", "a ""quoted"" näme", "firmwareVersion", struct("major", 1)));
         end
     end

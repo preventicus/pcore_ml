@@ -50,7 +50,7 @@ function metadataPb = metadataIn(metadata)
     end
 end
 
-function version = versionIn(value, name)
+function versionPb = versionIn(value, name)
     %VERSIONIN  Convert a version to a struct of three uint32 numbers, or [].
 
     arguments
@@ -62,16 +62,16 @@ function version = versionIn(value, name)
     import pcore.internal.scalarInteger
     import pcore.internal.throwInvalidData
 
-    version = [];
+    versionPb = [];
     if isempty(value)
         return
     end
     if ~(isstruct(value) && isscalar(value))
         throwInvalidData("%s must be a struct with major, minor and patch.", name);
     end
-    version = struct();
+    versionPb = struct();
     for part = ["major", "minor", "patch"]
-        version.(part) = scalarInteger(getField(value, part), "uint32", name + "." + part, 0);
+        versionPb.(part) = scalarInteger(getField(value, part), "uint32", name + "." + part, 0);
     end
 end
 

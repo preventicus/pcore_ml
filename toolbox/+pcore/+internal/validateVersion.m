@@ -31,21 +31,21 @@ function validateVersion(metadataPb, operation)
     import pcore.internal.throwUnsupportedVersion
     import pcore.specVersion
 
-    version = [];
+    needed = [];
     if ~isempty(metadataPb)
-        version = metadataPb.pcore_version;
+        needed = metadataPb.pcore_version;
         if operation == "decompress" && ~isempty(metadataPb.min_reader_version)
-            version = metadataPb.min_reader_version;
+            needed = metadataPb.min_reader_version;
         end
     end
-    if isempty(version) || (version.major == 0 && version.minor == 0 && version.patch == 0)
-        version = struct("major", uint32(2), "minor", uint32(0), "patch", uint32(0));
+    if isempty(needed) || (needed.major == 0 && needed.minor == 0 && needed.patch == 0)
+        needed = struct("major", uint32(2), "minor", uint32(0), "patch", uint32(0));
     end
 
     implemented = specVersion();
-    if version.major ~= implemented.major || version.minor > implemented.minor
+    if needed.major ~= implemented.major || needed.minor > implemented.minor
         throwUnsupportedVersion("The data needs pcore version %d.%d, but this library implements " ...
             + "version %d.%d. Use a library for that version.", ...
-            version.major, version.minor, implemented.major, implemented.minor);
+            needed.major, needed.minor, implemented.major, implemented.minor);
     end
 end

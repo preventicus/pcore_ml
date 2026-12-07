@@ -7,10 +7,10 @@ function dataPb = dataPbOut(normalized)
     %   are not set, columns for repeated fields.
     %
     %   NORMALIZED has the form that normalizeDataPb returns: metadata in the
-    %   protobuf form or [], the container with int64 values or [], and sensors
+    %   protobuf form or [], the container with integer values or [], and sensors
     %   with compressed values. The durations and sizes must fit into uint32
     %   and the first timestamp must not be negative, which normalizeDataPb and
-    %   compressTimestamps guarantee.
+    %   validateDecompressed guarantee.
     %
     %   See also pcore.internal.normalizeDataPb, pcore.compress.
 
