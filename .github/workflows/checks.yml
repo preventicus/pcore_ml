@@ -1,0 +1,92 @@
+name: Checks
+
+# Runs the checks of AGENTS.md on every pull request and on pushes to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only token: the checks only read files. Pull requests from forks run with
+# their own code, so the workflow must not get write access or secrets.
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request makes an older run obsolete.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# MATLAB needs no license secret here: the MATLAB actions license it themselves
+# in a public repository.
+jobs:
+  # Code Analyzer and all tests with the newest release, see buildfile.m
+  build:
+    name: buildtool (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # a hanging MATLAB would otherwise only end after six hours
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Read the version of the specification
+        id: spec
+        shell: bash
+        run: echo "tag=$(tr -d '[:space:]' < .pcore-version)" >> "$GITHUB_OUTPUT"
+
+      # SpecTest runs the test cases of the specification and looks for them here
+      - name: Check out the pcore specification
+        uses: actions/checkout@v5
+        with:
+          repository: preventicus/pcore
+          ref: ${{ steps.spec.outputs.tag }}
+          path: build/pcore-spec
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: latest
+          cache: true
+
+      # the generated protobuf classes are part of the repository, so buildtool generate is not run
+      # here: it needs matlab-protobuf and protoc and would replace the committed code
+      - name: Code Analyzer and tests
+        uses: matlab-actions/run-build@v3
+
+  # The oldest release that the README promises. Its build tool lacks the tasks
+  # of buildfile.m, so only the tests run.
+  minimum-release:
+    name: tests (R2022b)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Read the version of the specification
+        id: spec
+        shell: bash
+        run: echo "tag=$(tr -d '[:space:]' < .pcore-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the pcore specification
+        uses: actions/checkout@v5
+        with:
+          repository: preventicus/pcore
+          ref: ${{ steps.spec.outputs.tag }}
+          path: build/pcore-spec
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: R2022b
+          cache: true
+
+      - name: Tests
+        uses: matlab-actions/run-tests@v3
+        with:
+          select-by-folder: tests
