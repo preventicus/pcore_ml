@@ -8,3 +8,9 @@ updates:
       - /.github/actions/setup
     schedule:
       interval: monthly
+    # One pull request per action for both folders: the workflows and the
+    # shared action must use the same version of an action.
+    groups:
+      actions:
+        patterns: ["*"]
+        group-by: dependency-name
