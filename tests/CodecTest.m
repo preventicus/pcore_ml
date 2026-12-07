@@ -19,13 +19,16 @@ classdef CodecTest < matlab.unittest.TestCase
         function readsFileOfTypeScriptLibrary(testCase)
             dataPb = pcore.read(CodecTest.fixture("dataWrite.pcore"));
 
-            testCase.verifyEqual(dataPb, pcore.readJson(CodecTest.fixture("dataWrite.pcore.json")));
+            expected = CodecTest.withVersionsOfFixture(pcore.readJson(CodecTest.fixture("dataWrite.pcore.json")));
+            testCase.verifyEqual(dataPb, expected);
         end
 
         function writesSameBytesAsTypeScriptLibrary(testCase)
-            dataPb = pcore.readJson(CodecTest.fixture("dataWrite.pcore.json"));
+            % pcore.encode only writes data of the version of this library,
+            % so the generated class encodes the data of version 2.1.0.
+            dataPb = CodecTest.withVersionsOfFixture(pcore.readJson(CodecTest.fixture("dataWrite.pcore.json")));
 
-            bytes = pcore.encode(dataPb);
+            bytes = pcore.pb.Data.encode(dataPb);
 
             testCase.verifyEqual(bytes, CodecTest.fixtureBytes());
         end
@@ -37,7 +40,7 @@ classdef CodecTest < matlab.unittest.TestCase
             testCase.verifyEqual(container.first_unix_timestamp_ms, uint64(1));
             testCase.verifyEqual(container.sections_sizes, uint32([10; 8]));
             testCase.verifyEqual(dataPb.sensors(2).photoplethysmograph.color, int32(2));
-            testCase.verifyEqual(pcore.encode(dataPb), CodecTest.fixtureBytes());
+            testCase.verifyEqual(pcore.pb.Data.encode(dataPb), CodecTest.fixtureBytes());
         end
 
         function compressReturnsStructOfDecode(testCase)
@@ -219,6 +222,172 @@ classdef CodecTest < matlab.unittest.TestCase
             testCase.verifyEqual(pcore.readJson(file), pcore.compress(data));
         end
 
+        function writesVersionsOfSpecification(testCase)
+            data = CodecTest.exampleData();
+            data.metadata.pcoreVersion = struct("major", 2, "minor", 0, "patch", 7);
+            data.metadata.minReaderVersion = struct("major", 2, "minor", 0, "patch", 7);
+
+            dataPb = pcore.compress(data);
+
+            testCase.verifyEqual(dataPb.metadata.pcore_version, CodecTest.versionMessage(pcore.specVersion()));
+            testCase.verifyEqual(dataPb.metadata.min_reader_version, CodecTest.versionMessage([2 1 0]));
+            testCase.verifyEqual(pcore.decode(pcore.encode(dataPb)), dataPb);
+            restored = pcore.decompress(pcore.fromJson(pcore.toJson(pcore.decompress(dataPb))));
+            testCase.verifyEqual(restored.metadata.minReaderVersion, pcore.internal.minReaderVersion());
+        end
+
+        function rejectsDataThatNeedsNewerVersion(testCase)
+            implemented = pcore.specVersion();
+            newerVersions = [implemented.major + 1, 0, 0; implemented.major, implemented.minor + 1, 0];
+            for idxVersion = 1:height(newerVersions)
+                newer = pcore.compress(CodecTest.exampleData());
+                newer.metadata.pcore_version = CodecTest.versionMessage(newerVersions(idxVersion, :));
+                newer.metadata.min_reader_version = newer.metadata.pcore_version;
+                bytes = pcore.pb.Data.encode(newer);
+                text = pcore.pb.Data.toJson(newer);
+
+                testCase.verifyError(@() pcore.decode(bytes), "pcore:validation:unsupportedVersion");
+                testCase.verifyError(@() pcore.fromJson(text), "pcore:validation:unsupportedVersion");
+                testCase.verifyError(@() pcore.encode(newer), "pcore:validation:unsupportedVersion");
+                testCase.verifyError(@() pcore.decompress(newer), "pcore:validation:unsupportedVersion");
+                testCase.verifyError(@() pcore.validate(newer), "pcore:validation:unsupportedVersion");
+                testCase.verifyEqual(pcore.decode(bytes, Validate=false), newer);
+            end
+        end
+
+        function readsNewerDataThatNeedsOlderReader(testCase)
+            % Data of the next minor version that this version can still read.
+            implemented = pcore.specVersion();
+            newer = pcore.compress(CodecTest.exampleData());
+            newer.metadata.pcore_version = CodecTest.versionMessage([implemented.major, implemented.minor + 1, 0]);
+            newer.metadata.min_reader_version = CodecTest.versionMessage(implemented);
+            bytes = pcore.pb.Data.encode(newer);
+
+            testCase.verifyEqual(pcore.decode(bytes), newer);
+            testCase.verifyError(@() pcore.encode(newer), "pcore:validation:unsupportedVersion");
+            testCase.verifyError(@() pcore.write(newer, "unused.pcore"), "pcore:validation:unsupportedVersion");
+            shown = pcore.fromJson(pcore.toJson(newer, Form="compressed"));
+            testCase.verifyEqual(shown, newer);
+            data = pcore.decompress(newer);
+            testCase.verifyEqual(data.metadata.pcoreVersion, rmfield(newer.metadata.pcore_version, "unknownFields"));
+            testCase.verifyError(@() pcore.compress(data), "pcore:validation:unsupportedVersion");
+            testCase.verifyError(@() pcore.fromJson(pcore.toJson(data)), "pcore:validation:unsupportedVersion");
+        end
+
+        function versionRuleComesBeforeOtherRules(testCase)
+            implemented = pcore.specVersion();
+            newer = pcore.compress(CodecTest.exampleData());
+            newer.metadata.min_reader_version = CodecTest.versionMessage([implemented.major, implemented.minor + 1, 0]);
+            newer.metadata.timezone_offset_min = int32(900);
+            newer.sensors = newer.sensors([]);
+
+            testCase.verifyError(@() pcore.decompress(newer), "pcore:validation:unsupportedVersion");
+        end
+
+        function readsDataOfOlderVersions(testCase)
+            % Without version, 0.0.0, 2.0.0 and the minor version before this
+            % one; files written before version 2.2.0 have no
+            % min_reader_version. They are read and shown as they are, and
+            % saved as data of this version.
+            implemented = pcore.specVersion();
+            versions = {[], [0 0 0], [2 0 0], [implemented.major, implemented.minor - 1, 9]};
+            for idxVersion = 1:numel(versions)
+                older = pcore.compress(CodecTest.exampleData());
+                older.metadata.min_reader_version = [];
+                older.metadata.pcore_version = [];
+                if ~isempty(versions{idxVersion})
+                    older.metadata.pcore_version = CodecTest.versionMessage(versions{idxVersion});
+                end
+                bytes = pcore.pb.Data.encode(older);
+
+                testCase.verifyEqual(pcore.decode(bytes), older);
+                testCase.verifyEqual(pcore.fromJson(pcore.toJson(older, Form="compressed")), older);
+                testCase.verifyClass(pcore.toJson(older), "string");
+                saved = pcore.decode(pcore.encode(older));
+                testCase.verifyEqual(saved, pcore.compress(pcore.decompress(older)));
+                testCase.verifyEqual(saved.metadata.pcore_version, CodecTest.versionMessage(implemented));
+                testCase.verifyEqual(saved.metadata.min_reader_version, CodecTest.versionMessage([2 1 0]));
+            end
+        end
+
+        function writesOwnVersionWhateverDataClaims(testCase)
+            % Only data that this library compressed itself is written, so
+            % the writing functions compress again.
+            implemented = pcore.specVersion();
+            expected = pcore.compress(CodecTest.exampleData());
+            dataPb = expected;
+            dataPb.metadata.pcore_version = ...
+                CodecTest.versionMessage([implemented.major, implemented.minor, implemented.patch + 5]);
+            dataPb.metadata.min_reader_version = CodecTest.versionMessage([2 0 0]);
+
+            testCase.verifyEqual(pcore.decode(pcore.encode(dataPb)), expected);
+        end
+
+        function writingAppliesRulesForCompressing(testCase)
+            % Two sensors with the same identification may be read, as in
+            % files written before the channel fields existed, but not saved.
+            dataPb = pcore.compress(CodecTest.exampleData());
+            dataPb.sensors(2) = dataPb.sensors(1);
+
+            testCase.verifyClass(pcore.decompress(dataPb), "struct");
+            testCase.verifyClass(pcore.toJson(dataPb, Form="compressed"), "string");
+            testCase.verifyError(@() pcore.encode(dataPb), "pcore:validation:invalidData");
+        end
+
+        function rejectsOtherMajorVersions(testCase)
+            versions = [1 9 9; 0 1 0];
+            for idxVersion = 1:height(versions)
+                other = pcore.compress(CodecTest.exampleData());
+                other.metadata.min_reader_version = [];
+                other.metadata.pcore_version = CodecTest.versionMessage(versions(idxVersion, :));
+
+                testCase.verifyError(@() pcore.decompress(other), "pcore:validation:unsupportedVersion");
+            end
+        end
+
+        function setMinReaderVersionZeroCountsAsSet(testCase)
+            % 0.0.0 counts as 2.0.0 and hides the newer pcore_version.
+            implemented = pcore.specVersion();
+            dataPb = pcore.compress(CodecTest.exampleData());
+            dataPb.metadata.pcore_version = CodecTest.versionMessage([implemented.major, implemented.minor + 1, 0]);
+            dataPb.metadata.min_reader_version = CodecTest.versionMessage([0 0 0]);
+
+            testCase.verifyEqual(pcore.decode(pcore.pb.Data.encode(dataPb)), dataPb);
+        end
+
+        function readsButDoesNotWriteUnknownFields(testCase)
+            % Field 100 with the varint 1, as a newer pcore.proto could add it,
+            % at the end of the Data message and of its metadata.
+            unknownBytes = uint8([160 6 1]);
+            dataPb = pcore.compress(CodecTest.exampleData());
+            withUnknown = dataPb;
+            withUnknown.unknownFields = unknownBytes;
+            withUnknown.metadata.unknownFields = unknownBytes;
+            withUnknown.sensors(end).unknownFields = unknownBytes;
+            bytes = pcore.pb.Data.encode(withUnknown);
+
+            decoded = pcore.decode(bytes);
+
+            testCase.verifyEqual(decoded, withUnknown);
+            testCase.verifyEqual(pcore.decode(pcore.encode(decoded)), dataPb);
+        end
+
+        function dropsUnknownFieldsWhenCompressingAgain(testCase)
+            dataPb = pcore.compress(CodecTest.exampleData());
+            withUnknown = dataPb;
+            withUnknown.unknownFields = uint8([160 6 1]);
+
+            testCase.verifyEqual(pcore.compress(pcore.decompress(withUnknown)), dataPb);
+        end
+
+        function ignoresUnknownKeysOfCompressedJson(testCase)
+            dataPb = pcore.compress(CodecTest.exampleData());
+            text = pcore.toJson(dataPb, Form="compressed");
+            text = "{""futureField"":{""nested"":[1,2]}," + extractAfter(text, 1);
+
+            testCase.verifyEqual(pcore.fromJson(text), dataPb);
+        end
+
         function rejectsInvalidCompressedJson(testCase)
             unknownField = "{""compressedTimestampsContainer"":{""firstTimestamp"":""1""},""sensors"":[]}";
             noSensor = "{""compressedTimestampsContainer"":{""firstUnixTimestampMs"":""1""},""sensors"":[]}";
@@ -229,6 +398,26 @@ classdef CodecTest < matlab.unittest.TestCase
     end
 
     methods (Static)
+        function dataPb = withVersionsOfFixture(dataPb)
+            %WITHVERSIONSOFFIXTURE  Data with the versions of the fixture files.
+            %   The TypeScript library wrote them for version 2.1.0, which
+            %   has no min_reader_version. Reading the decompressed JSON
+            %   compresses it, which sets the versions of this library.
+            dataPb.metadata.pcore_version = CodecTest.versionMessage([2 1 0]);
+            dataPb.metadata.min_reader_version = [];
+        end
+
+        function message = versionMessage(version)
+            %VERSIONMESSAGE  Version message of [major minor patch] or of a version struct.
+            if isstruct(version)
+                version = [version.major, version.minor, version.patch];
+            end
+            message = pcore.pb.Version.new();
+            message.major = uint32(version(1));
+            message.minor = uint32(version(2));
+            message.patch = uint32(version(3));
+        end
+
         function file = fixture(name)
             %FIXTURE  Full name of a file in the folder fixtures.
             file = fullfile(fileparts(mfilename("fullpath")), "fixtures", name);

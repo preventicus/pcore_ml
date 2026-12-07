@@ -31,7 +31,15 @@ function text = toJson(data, opts)
     %   pcore.compress). It is validated according to the decompression rules
     %   of the pcore specification; structurally inconsistent data throws
     %   pcore:validation:invalidData, a value outside of its allowed range
-    %   throws pcore:validation:wrongValue.
+    %   throws pcore:validation:wrongValue, data that needs another version of
+    %   the library throws pcore:validation:unsupportedVersion. Every data that
+    %   may be read may be shown in both forms, also data of an older or a
+    %   newer version, with its own versions.
+    %
+    %   JSON is a view for inspecting, debugging and testing. The only exchange
+    %   format of pcore is the binary *.pcore file, see pcore.write. JSON of
+    %   data of a newer version may lack fields that this library does not
+    %   know and must never be saved.
     %
     %   text = pcore.toJson(data) also accepts decompressed data (see
     %   pcore.makeData) for the decompressed form and writes it without
@@ -57,7 +65,7 @@ function text = toJson(data, opts)
     import pcore.internal.toDataPb
 
     if opts.Form == "compressed"
-        text = pcore.pb.Data.toJson(toDataPb(data), PrettyPrint=opts.PrettyPrint);
+        text = pcore.pb.Data.toJson(toDataPb(data, "show"), PrettyPrint=opts.PrettyPrint);
         return
     end
     if isCompressedForm(data)
@@ -142,5 +150,8 @@ function metadata = metadataForJson(metadataPb)
             device.firmwareVersion = metadataPb.device.firmware_version;
         end
         metadata.device = device;
+    end
+    if ~isempty(metadataPb.min_reader_version)
+        metadata.minReaderVersion = metadataPb.min_reader_version;
     end
 end

@@ -2,7 +2,8 @@ function metadataPb = metadataIn(metadata)
     %METADATAIN  Convert metadata to the protobuf form with fixed types.
     %
     %   metadataPb = metadataIn(metadata) returns a struct with the fields
-    %   timezone_offset_min (int32), pcore_version and device. A version is []
+    %   timezone_offset_min (int32), pcore_version, device and
+    %   min_reader_version. A version is []
     %   or a struct with major, minor and patch (uint32). The device is [] or a
     %   struct with name, manufacturer, id (string) and firmware_version.
     %
@@ -32,6 +33,8 @@ function metadataPb = metadataIn(metadata)
         getField(metadata, ["timezoneOffsetMin", "timezone_offset_min"]), "int32", "timezone_offset_min", 0);
     metadataPb.pcore_version = versionIn(getField(metadata, ["pcoreVersion", "pcore_version"]), "pcore_version");
     metadataPb.device = [];
+    metadataPb.min_reader_version = versionIn( ...
+        getField(metadata, ["minReaderVersion", "min_reader_version"]), "min_reader_version");
 
     device = getField(metadata, "device");
     if isstruct(device) && isscalar(device)

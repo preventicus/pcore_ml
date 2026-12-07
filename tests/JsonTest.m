@@ -45,8 +45,10 @@ classdef JsonTest < matlab.unittest.TestCase
         end
 
         function writesSameContentAsTypeScriptLibrary(testCase)
+            % The binary file keeps the version 2.1.0 of the fixture; reading
+            % the JSON file would compress it with the version of this library.
             file = JsonTest.fixture("dataWrite.pcore.json");
-            dataPb = pcore.readJson(file);
+            dataPb = pcore.read(JsonTest.fixture("dataWrite.pcore"));
 
             written = jsondecode(pcore.toJson(dataPb));
 

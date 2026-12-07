@@ -73,6 +73,7 @@ function message = metadataMessage(metadata)
         device.firmware_version = fillMessage(pcore.pb.Version.new(), metadata.device.firmware_version);
         message.device = device;
     end
+    message.min_reader_version = fillMessage(pcore.pb.Version.new(), metadata.min_reader_version);
 end
 
 function message = fillMessage(message, fields)

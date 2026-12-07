@@ -101,6 +101,14 @@ classdef SpecTest < matlab.unittest.TestCase
                         testCase.verifyOutcome(@() pcore.decompress(dataPb), spec.expected_error);
                     end
 
+                case "read_file"
+                    file = fullfile(SpecTest.findSpecFolder(), "unittest", string(specInput.file));
+                    if isfield(spec, "expected")
+                        testCase.verifyDecompressed(pcore.decompress(pcore.read(file)), spec.expected);
+                    else
+                        testCase.verifyOutcome(@() pcore.decompress(pcore.read(file)), spec.expected_error);
+                    end
+
                 otherwise
                     testCase.verifyFail("Unknown operation " + string(spec.operation));
             end
@@ -115,8 +123,9 @@ classdef SpecTest < matlab.unittest.TestCase
                 return
             end
             identifiers = dictionary( ...
-                ["InvalidDataException", "WrongValueException"], ...
-                ["pcore:validation:invalidData", "pcore:validation:wrongValue"]);
+                ["InvalidDataException", "WrongValueException", "UnsupportedVersionException"], ...
+                ["pcore:validation:invalidData", "pcore:validation:wrongValue", ...
+                "pcore:validation:unsupportedVersion"]);
             testCase.verifyError(operation, identifiers(string(expectedError)));
         end
 
@@ -151,6 +160,26 @@ classdef SpecTest < matlab.unittest.TestCase
                 pcore.internal.normalizeSensors(expectedData.sensors, "decompressed"));
             if isfield(expected, "timezone_offset_min")
                 testCase.verifyEqual(double(data.metadata.timezoneOffsetMin), expected.timezone_offset_min);
+            end
+
+            % Versions are only compared if they are listed; null means that
+            % the version must not be set in the result.
+            expectedMetadata = SpecTest.buildMetadata(expected);
+            names = dictionary(["pcore_version", "min_reader_version"], ["pcoreVersion", "minReaderVersion"]);
+            for name = keys(names)'
+                if ~isfield(expectedMetadata, name)
+                    continue
+                end
+                actual = [];
+                if ~isempty(data.metadata)
+                    actual = data.metadata.(names(name));
+                end
+                if isempty(expectedMetadata.(name))
+                    testCase.verifyEmpty(actual, name + " must not be set.");
+                else
+                    expectedVersion = structfun(@uint32, expectedMetadata.(name), UniformOutput=false);
+                    testCase.verifyEqual(actual, expectedVersion, name + " must be passed on unchanged.");
+                end
             end
         end
     end
@@ -216,8 +245,9 @@ classdef SpecTest < matlab.unittest.TestCase
             data.timestamps = pcore.internal.json.toInt64( ...
                 pcore.internal.getField(specInput, "unix_timestamps"), "unix_timestamps");
             data.sensors = SpecTest.buildSensors(specInput, "decompressed");
-            if isfield(specInput, "timezone_offset_min")
-                data.metadata = struct("timezoneOffsetMin", specInput.timezone_offset_min);
+            metadata = SpecTest.buildMetadata(specInput);
+            if ~isempty(metadata)
+                data.metadata = metadata;
             end
         end
 
@@ -237,8 +267,36 @@ classdef SpecTest < matlab.unittest.TestCase
                 dataPb.compressed_timestamps_container = [];
             end
             dataPb.sensors = SpecTest.buildSensors(specInput, "compressed");
+            metadata = SpecTest.buildMetadata(specInput);
+            if ~isempty(metadata)
+                dataPb.metadata = metadata;
+            end
+        end
+
+        function metadata = buildMetadata(specInput)
+            %BUILDMETADATA  Metadata described by a test input, or [].
+            %   A version is given as it is or as an offset to the version
+            %   that this library implements. The names are those of the
+            %   proto file, which both forms of data accept.
+            metadata = struct();
             if isfield(specInput, "timezone_offset_min")
-                dataPb.metadata = struct("timezone_offset_min", specInput.timezone_offset_min);
+                metadata.timezone_offset_min = specInput.timezone_offset_min;
+            end
+            implemented = pcore.specVersion();
+            for name = ["pcore_version", "min_reader_version"]
+                if isfield(specInput, name)
+                    metadata.(name) = specInput.(name);
+                elseif isfield(specInput, name + "_offset")
+                    offset = specInput.(name + "_offset");
+                    version = struct();
+                    for part = ["major", "minor", "patch"]
+                        version.(part) = double(implemented.(part)) + offset.(part);
+                    end
+                    metadata.(name) = version;
+                end
+            end
+            if isempty(fieldnames(metadata))
+                metadata = [];
             end
         end
 

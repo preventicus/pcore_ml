@@ -1,10 +1,12 @@
 function validateCompressed(data)
     %VALIDATECOMPRESSED  Check whether compressed data may be decompressed.
     %
-    %   validateCompressed(data) checks the twelve decompression rules of the
-    %   pcore specification in their listed order. DATA must be normalized by
-    %   normalizeDataPb. Structural problems throw pcore:validation:invalidData,
-    %   values outside of their range throw pcore:validation:wrongValue.
+    %   validateCompressed(data) checks the version rule and then the twelve
+    %   decompression rules of the pcore specification in their listed order.
+    %   DATA must be normalized by normalizeDataPb. Data that needs another
+    %   version throws pcore:validation:unsupportedVersion, structural problems
+    %   throw pcore:validation:invalidData, values outside of their range throw
+    %   pcore:validation:wrongValue.
     %
     %   In addition to the specification, the last timestamp must fit into
     %   int64 (checked after rule 7), because timestamps are handled as int64.
@@ -20,6 +22,11 @@ function validateCompressed(data)
     import pcore.internal.throwWrongValue
     import pcore.internal.validateSensorTypes
     import pcore.internal.validateTimezoneOffset
+    import pcore.internal.validateVersion
+
+    % Version rule: checked first, because data of a newer version may violate
+    % the rules below on purpose.
+    validateVersion(data.metadata, "decompress");
 
     container = data.container;
     sensors = data.sensors;

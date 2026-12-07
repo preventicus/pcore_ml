@@ -19,6 +19,12 @@ function dataPb = fromJson(text, opts)
     %   parsed. Set it for text from a source you do not control. The default
     %   is no limit.
     %
+    %   Keys that pcore does not know are ignored in both forms, so that JSON
+    %   of a newer version of the specification can be read.
+    %
+    %   Data that needs another version of the library throws
+    %   pcore:validation:unsupportedVersion, see pcore.decompress.
+    %
     %   64-bit integers are read without rounding. Text that is not JSON or has
     %   neither form, and structurally inconsistent data throw
     %   pcore:validation:invalidData; a value outside of its allowed range
@@ -56,7 +62,7 @@ function dataPb = fromJson(text, opts)
     end
     if isCompressedForm(raw)
         try
-            dataPb = pcore.pb.Data.fromJson(text);
+            dataPb = pcore.pb.Data.fromJson(text, IgnoreUnknownFields=true);
         catch cause
             throwUndecodable(cause, "The JSON text");
         end

@@ -17,6 +17,9 @@ function dataPb = decode(bytes, opts)
     %   data from a source you do not control, because decoding needs several
     %   times the size of the data in memory. The default is no limit.
     %
+    %   Data that needs another version of the library throws
+    %   pcore:validation:unsupportedVersion, see pcore.decompress.
+    %
     %   Bytes that are truncated, damaged or not pcore data, and structurally
     %   inconsistent data throw pcore:validation:invalidData. A value outside of
     %   its allowed range throws pcore:validation:wrongValue.

@@ -6,7 +6,7 @@ function data = decompress(dataPb)
     %   with the fields
     %
     %     metadata    [] or a struct with timezoneOffsetMin (int32, minutes),
-    %                 pcoreVersion and device
+    %                 pcoreVersion, device and minReaderVersion
     %     timestamps  int64 column, Unix timestamps in milliseconds (UTC)
     %     sensors     column struct array with
     %                   values               int64 or double column, one value
@@ -22,8 +22,14 @@ function data = decompress(dataPb)
     %
     %   DATAPB is the Data message as a struct, see pcore.compress.
     %
-    %   Structurally inconsistent data throws pcore:validation:invalidData, a
-    %   value outside of its allowed range throws pcore:validation:wrongValue.
+    %   Data that needs another version of the library throws
+    %   pcore:validation:unsupportedVersion, before anything else is checked.
+    %   This is decided by metadata.min_reader_version or, if it is not set,
+    %   by metadata.pcore_version: the major number must be the one of
+    %   pcore.specVersion and the minor number must not be higher. A version
+    %   that is missing or 0.0.0 counts as 2.0.0. Structurally inconsistent
+    %   data throws pcore:validation:invalidData, a value outside of its
+    %   allowed range throws pcore:validation:wrongValue.
     %
     %   See also pcore.compress, pcore.toTimetable, pcore.validate.
 

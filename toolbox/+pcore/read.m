@@ -16,6 +16,9 @@ function dataPb = read(filename, opts)
     %   data from a source you do not control, because decoding needs several
     %   times the size of the data in memory. The default is no limit.
     %
+    %   Data that needs another version of the library throws
+    %   pcore:validation:unsupportedVersion, see pcore.decompress.
+    %
     %   A file that is truncated, damaged or not a pcore file, and structurally
     %   inconsistent data throw pcore:validation:invalidData. A value outside of
     %   its allowed range throws pcore:validation:wrongValue. A file that cannot

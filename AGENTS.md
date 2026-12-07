@@ -2,7 +2,7 @@
 
 MATLAB library for [pcore](https://github.com/preventicus/pcore), the Preventicus file format for
 time-based sensor data. It implements the specification version pinned in `.pcore-version`
-(currently v2.1.0). The library must run with base MATLAB only: no toolboxes, Java, Python or
+(currently v2.3.0). The library must run with base MATLAB only: no toolboxes, Java, Python or
 MEX, because external partners use it without being able to install anything. Target release is
 R2022b or newer.
 
@@ -21,7 +21,7 @@ Run from the project root in MATLAB.
 
 The tests add `toolbox` to the path with a `PathFixture`. Do not call `addpath` in code or tests.
 
-`tests/SpecTest.m` runs the 165 language-independent cases of the specification. It needs a
+`tests/SpecTest.m` runs the 210 language-independent cases of the specification. It needs a
 checkout of the pcore repository at the pinned tag and looks in `PCORE_SPEC_DIR`, then
 `build/pcore-spec`, then the folder `pcore` next to this project.
 
@@ -38,6 +38,7 @@ tests/                  SpecTest (specification), CompressionTest, CodecTest (bi
                         compressed JSON), JsonTest, TimetableTest
 tests/fixtures/         files written by the TypeScript library pcore_ts
 resources/codeAnalyzerConfiguration.json
+.github/workflows/checks.yml  buildtool on Linux, Windows and macOS, the tests with R2022b
 ```
 
 ## Sources of truth
@@ -47,8 +48,9 @@ resources/codeAnalyzerConfiguration.json
 - **Sibling implementations:** `pcore_ts` (TypeScript) and `pcore_cpp` (C++). Their API shape and
   the decompressed JSON form are the model for this library. Behaviour must match theirs.
 
-When the specification changes: update `.pcore-version` and `pcore.specVersion`, then make the
-spec tests pass. `specVersionMatchesPinnedTag` keeps the two in sync.
+When the specification changes: update `.pcore-version`, `pcore.specVersion` and
+`pcore.internal.minReaderVersion`, run `buildtool generate` if `pcore.proto` changed, then make
+the spec tests pass. `specVersionMatchesPinnedTag` keeps the two in sync.
 
 ## Design
 
@@ -70,10 +72,15 @@ accepted. Validation and compression only ever see the normalized form.
 **Forms at the API.** As in `pcore_ts` and `pcore_cpp`, everything that reads (`read`, `decode`,
 `readJson`, `fromJson`) returns validated compressed data (`dataPb`); decompressed JSON is
 compressed for that. `read` and `decode` have `Validate=false`, all four have `MaxSizeInBytes`.
-Everything that writes (`write`, `encode`, `writeJson`, `toJson`) takes `dataPb` only, validates
-it with `validateCompressed` and rejects decompressed data (`toDataPb`). The JSON writers take
-`Form` for the form they write. The one exception: `toJson` writes decompressed data in the
-decompressed form without validation, so that data of legacy files can be written.
+Everything that writes (`write`, `encode`, `writeJson`, `toJson`) takes `dataPb`
+and rejects decompressed data, except that `toJson` also shows decompressed data in the
+decompressed form without validation, so that data of legacy files can be shown. `toDataPb` is
+the one place that decides what goes out:
+- *Binary* (`write`, `encode`): the specification only lets a library write data that it has
+  compressed itself, and a struct does not tell its origin. So `toDataPb(data, "write")` returns
+  `compress(decompress(data))`. Never replace this with a version check.
+- *JSON* (`Form="compressed"`): a view, not written data. `toDataPb(data, "show")` only checks
+  the rules for reading (`validateCompressed`) and keeps the versions of the data.
 
 **Generated code.** `toolbox/+pcore/+pb` is the output of matlab-protobuf 1.0.0 for `pcore.proto`
 with `Namespace="pcore.pb"`: `buildtool generate` writes it again (needs the generator on the path
@@ -88,8 +95,9 @@ functions and must stay.
 **Validation.** `validateDecompressed` and `validateCompressed` check the rules of the
 specification *in the listed order*; the order decides which error a file with several problems
 reports. Structural problems throw `pcore:validation:invalidData`, values out of range throw
-`pcore:validation:wrongValue` (the `InvalidDataException` and `WrongValueException` of the
-specification). Sensor type and uniqueness are only checked when compressing, so that files
+`pcore:validation:wrongValue`, data that needs another version throws
+`pcore:validation:unsupportedVersion` (the `InvalidDataException`, `WrongValueException` and
+`UnsupportedVersionException` of the specification). Sensor type and uniqueness are only checked when compressing, so that files
 written before the `channel` fields existed can still be read.
 
 **64-bit arithmetic.** MATLAB int64 saturates instead of overflowing. Overflow is detected
@@ -100,12 +108,37 @@ are converted to int64 before they are summed or multiplied. Never route 64-bit 
 **Section search.** `findSectionStarts` loops over runs of equal time differences, not over
 timestamps. `CompressionTest` compares it with the algorithm as written in the specification.
 
+**Versions.** `compress` always writes `pcore_version` (`pcore.specVersion`) and
+`min_reader_version` (`pcore.internal.minReaderVersion`, from the table "Minimum reader version"
+of the specification), whatever the input contained. `validateVersion` is the version rule: it
+runs before all other rules and throws `pcore:validation:unsupportedVersion`. Decompressing
+(`validateCompressed`, so also every reading and writing function) checks `min_reader_version`,
+or `pcore_version` if that is unset; compressing (`validateDecompressed`) checks `pcore_version`.
+A version is supported with the same major and not a higher minor number; unset or 0.0.0 counts
+as 2.0.0. So data of a newer version may be readable and shown as JSON, but is neither compressed
+nor written, and data of an older version is saved as data of this version. `decompress` passes
+both versions on unchanged, which the rule for compressing relies on. Writing has no spec test
+cases; `CodecTest` covers it.
+
+**JSON.** Only the binary file is an exchange format of pcore. JSON is for inspecting, debugging
+and testing; the specification defines no decompressed JSON form, so do not align its layout
+with other libraries beyond what exists. JSON becomes a file only through `fromJson` and `write`,
+i.e. through compressing with all rules.
+
+**Unknown content.** Unknown fields of a binary file stay in `unknownFields` of the decoded
+struct, but are never written: writing compresses again. Unknown keys of either JSON form are
+ignored.
+
+**Spec files.** `unittest/files/*.pcore` of the specification are read by the operation
+`read_file` in `SpecTest`. Never compare bytes that this library writes with them. The optional
+"inspection" of the specification is `Validate=false`; writing test files without checks is not
+offered, use `protoc` and a `.txtpb` source as the specification does.
+
 ## Not done yet
 
-- Unknown fields of a file (fields of a newer pcore.proto) are read, but not written back:
-  writing goes through the normalized form, which does not carry them.
 - `pcore.write` does not restrict the permissions of a new file as `pcore_ts` does (0o600).
-- Not tested on R2022b, only on the release that is installed locally.
+- R2022b is only tested by the workflow, not locally. Look at the job `tests (R2022b)` before
+  relying on a function that is newer than R2022b.
 
 ## Style
 
@@ -118,8 +151,8 @@ must report nothing. Beyond that:
   (`import pcore.internal.getField`), no wildcard imports. Tests call fully qualified names.
 - `string` and double quotes; names in lowerCamelCase with `n...`, `idx...`, `is`/`has...`; no
   `i`/`j`; no variable named like a built-in; physical units in names (`outerMs`, `offsetMin`).
-- Three-part error identifiers; throw the two validation errors only through
-  `throwInvalidData` and `throwWrongValue`.
+- Three-part error identifiers; throw the three validation errors only through
+  `throwInvalidData`, `throwWrongValue` and `throwUnsupportedVersion`.
 - H1 line `%NAME  Summary.`, comments in English, no commented-out code.
 - Tests are `matlab.unittest.TestCase` classes with exact comparisons, because pcore is
   lossless. `TestParameter` properties are UpperCamelCase, so the method argument of the same

@@ -6,18 +6,29 @@ function write(dataPb, filename)
     %   extension is .pcore.
     %
     %   DATAPB is compressed data (the Data message as a struct, see
-    %   pcore.compress), which is checked against the decompression rules of
-    %   the pcore specification. Decompressed data (see pcore.makeData) must
-    %   be compressed with pcore.compress first.
+    %   pcore.compress). Decompressed data (see pcore.makeData) must be
+    %   compressed with pcore.compress first.
     %
     %   The file is replaced as a whole: the content is written into a new file
     %   next to it, which then takes the place of the old one. If writing
     %   fails, e.g. because the disk is full, an existing file stays as it was.
     %   The folder must therefore be writable.
     %
+    %   The specification only lets a library write data that it has
+    %   compressed itself. DATAPB is therefore decompressed and compressed
+    %   again before it is written, so it must satisfy the rules for reading
+    %   and for compressing, and the result carries the versions of this
+    %   library (pcore.specVersion), whatever DATAPB contained there:
+    %     - Data that was read from an older file is saved as data of this
+    %       version. A file written before the channel fields existed needs
+    %       unique sensors first.
+    %     - Data of a newer version throws pcore:validation:unsupportedVersion,
+    %       even if it could be read: only a library of that version saves it.
+    %     - Fields of a newer pcore.proto (unknownFields) are not written.
+    %
     %   Decompressed or structurally inconsistent data throws
-    %   pcore:validation:invalidData, a
-    %   value outside of its allowed range throws pcore:validation:wrongValue.
+    %   pcore:validation:invalidData, a value outside of its allowed range
+    %   throws pcore:validation:wrongValue.
     %   A file that cannot be written throws pcore:file:cannotWrite.
     %
     %   Example
