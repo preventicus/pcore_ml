@@ -1,0 +1,56 @@
+name: Release
+
+# A tag v<version> builds the toolbox file and attaches it to a draft release,
+# which a maintainer publishes. <version> has the major and minor number of the
+# specification in .pcore-version and counts the releases of this library with
+# its third number, e.g. v2.3.0, then v2.3.1; buildtool package checks it.
+on:
+  push:
+    tags: ["v*"]
+
+# Creating the release needs write access to the contents of the repository.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: toolbox file
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Read the version of the specification
+        id: spec
+        shell: bash
+        run: echo "tag=$(tr -d '[:space:]' < .pcore-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the pcore specification
+        uses: actions/checkout@v5
+        with:
+          repository: preventicus/pcore
+          ref: ${{ steps.spec.outputs.tag }}
+          path: build/pcore-spec
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: latest
+          cache: true
+
+      # nothing is released that does not pass the checks
+      - name: Code Analyzer, tests and toolbox file
+        uses: matlab-actions/run-build@v3
+        with:
+          tasks: check test package
+        env:
+          PCORE_ML_VERSION: ${{ github.ref_name }}
+
+      # a draft, so that a maintainer reads the notes before the release is public
+      - name: Create draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" release/*.mltbx --draft --verify-tag --generate-notes --title "pcore for MATLAB ${TAG#v}"

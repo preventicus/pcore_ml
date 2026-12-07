@@ -18,6 +18,7 @@ Run from the project root in MATLAB.
 | Only the tests | `buildtool test` |
 | One test class | `runtests("tests/SpecTest.m")` |
 | Generate `toolbox/+pcore/+pb` again | `buildtool generate` |
+| Toolbox file `release/pcore-<version>.mltbx` | `buildtool package` |
 
 The tests add `toolbox` to the path with a `PathFixture`. Do not call `addpath` in code or tests.
 
@@ -39,7 +40,17 @@ tests/                  SpecTest (specification), CompressionTest, CodecTest (bi
 tests/fixtures/         files written by the TypeScript library pcore_ts
 resources/codeAnalyzerConfiguration.json
 .github/workflows/checks.yml  buildtool on Linux, Windows and macOS, the tests with R2022b
+.github/workflows/release.yml a tag v<version> builds the toolbox file into a draft release
 ```
+
+## Releases
+
+The version of a release is `<major>.<minor>` of the specification plus a third number that
+counts the releases of this library (a toolbox file takes three numbers only, and the third
+number of the specification only stands for changes of its text). The tag `v<version>` is the
+only place where it is written; `buildtool package` checks it against `.pcore-version`. The
+identifier of the toolbox in `buildfile.m` must never change, or an update installs as a second
+toolbox. Only tag a commit of the default branch whose checks have passed.
 
 ## Sources of truth
 

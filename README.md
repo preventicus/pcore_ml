@@ -18,7 +18,18 @@ files, so it can be used wherever MATLAB R2022b or newer runs.
 
 ## Installation
 
-Copy the folder `toolbox` and add it to the MATLAB path:
+Download `pcore-<version>.mltbx` from the
+[releases](https://github.com/preventicus/pcore_ml/releases) and open it in MATLAB, or install it
+with
+
+```matlab
+matlab.addons.toolbox.installToolbox("pcore-2.3.0.mltbx")
+```
+
+The first two numbers of the version are those of the specification that the library
+implements; the third counts the releases of this library.
+
+Without the toolbox file, copy the folder `toolbox` and add it to the MATLAB path:
 
 ```matlab
 addpath("path/to/pcore_ml/toolbox")
@@ -186,6 +197,12 @@ them; after a change of `pcore.proto` or for a new version of the generator, ins
 
 Every pull request and every push to `main` runs `.github/workflows/checks.yml`: `buildtool` with
 the newest MATLAB release on Linux, Windows and macOS, and the tests with R2022b.
+
+`buildtool package` writes the toolbox file `release/pcore-<version>.mltbx`. For a release, merge
+into the default branch, wait for the checks and push a tag `v<version>`, e.g. `v2.3.0`, then
+`v2.3.1` for the next release for the same specification. `.github/workflows/release.yml` runs
+the checks again, builds the toolbox file and attaches it to a draft release on GitHub, which you
+publish there.
 
 ## License
 
