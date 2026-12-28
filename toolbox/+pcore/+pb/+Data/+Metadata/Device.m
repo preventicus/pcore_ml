@@ -93,13 +93,13 @@ classdef Device
 
             message = mergeDefaults(message, pcore.pb.Data.Metadata.Device.new());
             parts = cell(1, 5);
-            if ~isempty(message.name) && any(strlength(message.name) > 0)
+            if ~isempty(message.name) && ~isequal(message.name, "")
                 parts{1} = writeScalar(uint8(10), message.name, "string");
             end
-            if ~isempty(message.manufacturer) && any(strlength(message.manufacturer) > 0)
+            if ~isempty(message.manufacturer) && ~isequal(message.manufacturer, "")
                 parts{2} = writeScalar(uint8(18), message.manufacturer, "string");
             end
-            if ~isempty(message.id) && any(strlength(message.id) > 0)
+            if ~isempty(message.id) && ~isequal(message.id, "")
                 parts{3} = writeScalar(uint8(26), message.id, "string");
             end
             if ~isempty(message.firmware_version)

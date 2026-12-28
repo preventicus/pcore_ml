@@ -103,7 +103,7 @@ data in the decompressed form without validation, so that data of legacy files c
 - *JSON* (`Form="compressed"`): a view, not written data. `toDataPb(data, "show")` only checks
   the rules for reading (`validateCompressed`) and keeps the versions of the data.
 
-**Generated code.** `toolbox/+pcore/+pb` is the output of matlab-protobuf 1.0.0 for `pcore.proto`
+**Generated code.** `toolbox/+pcore/+pb` is the output of matlab-protobuf 1.2.0 for `pcore.proto`
 with `Namespace="pcore.pb"`: `buildtool generate` writes it again (needs the generator on the path
 and `protoc`), the result is committed, and partners never need either. The generator is a
 separate open-source project; fix problems there, not in the generated files. Call the generated

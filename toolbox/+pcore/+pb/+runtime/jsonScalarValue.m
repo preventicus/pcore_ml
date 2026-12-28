@@ -10,7 +10,8 @@ function value = jsonScalarValue(node, type, className)
     %     bool      true or false
     %     string    string
     %     bytes     base64 string, standard or URL-safe, with or without padding
-    %     enum      name of a value of the enum class CLASSNAME, or number
+    %     enum      name of a value of the enum class CLASSNAME, the name that
+    %               the schema sets for JSON, or number
     %
     %   A value that is not valid for TYPE throws protobuf:json:invalidValue.
     %
@@ -23,6 +24,8 @@ function value = jsonScalarValue(node, type, className)
         type (1,1) string
         className (1,1) string
     end
+
+    import pcore.pb.runtime.enumJsonNames
 
     switch type
         case "string"
@@ -42,8 +45,17 @@ function value = jsonScalarValue(node, type, className)
             value = decodeBase64(node);
         case "enum"
             if isstring(node)
+                name = node;
+                jsonNames = enumJsonNames(className);
+                % protoc makes sure that a name for JSON is neither the
+                % declared name nor the number of another value.
+                enumNames = keys(jsonNames);
+                idxName = find(values(jsonNames) == node, 1);
+                if ~isempty(idxName)
+                    name = enumNames(idxName);
+                end
                 try
-                    value = feval(className + ".fromName", node);
+                    value = feval(className + ".fromName", name);
                 catch
                     invalid(node, type);
                 end
@@ -86,7 +98,7 @@ function value = floatOf(node, type)
         value = str2double(node);
         % str2double also accepts text that JSON does not, e.g. "Inf" or "1,5",
         % and returns infinity for a number beyond the range of double.
-        if isnan(value) || isinf(value) || isempty(regexp(node, "^-?\d+(\.\d+)?([eE][+-]?\d+)?$", "once"))
+        if isnan(value) || isinf(value) || isempty(regexp(node, "^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$", "once"))
             invalid(node, type);
         end
     else
@@ -115,7 +127,8 @@ function value = integerOf(node, className, type)
         invalid(node, type);
     end
     digits = string(node);
-    if isempty(regexp(digits, "^-?\d+$", "once"))
+    % [0-9], because \d also matches the digits of other scripts.
+    if isempty(regexp(digits, "^-?[0-9]+$", "once"))
         % Other notations such as 1e3 or 5.0 are valid if they are integral.
         % They are rewritten as plain digits, so that they keep all of them.
         digits = plainDigits(digits);
@@ -123,14 +136,15 @@ function value = integerOf(node, className, type)
             invalid(node, type);
         end
     end
+    % JSON allows a minus sign in front of zero, also for an unsigned field.
+    digits = regexprep(digits, "^-0+$", "0");
     % Plain integers are read with 64 bits, so that no digit is lost.
     if className == "uint64" || (className == "uint32" && ~startsWith(digits, "-"))
         wide = sscanf(digits, "%lu");
-        isExact = compose("%u", wide) == regexprep(digits, "^0+(?=\d)", "");
+        isExact = compose("%u", wide) == regexprep(digits, "^0+(?=[0-9])", "");
     else
         wide = sscanf(digits, "%ld");
-        isExact = compose("%d", wide) == regexprep(digits, "^(-?)0+(?=\d)", "$1") ...
-            || (wide == 0 && digits == "-0");
+        isExact = compose("%d", wide) == regexprep(digits, "^(-?)0+(?=[0-9])", "$1");
     end
     if ~isscalar(wide) || ~isExact
         invalid(node, type);
@@ -154,7 +168,7 @@ function digits = plainDigits(text)
     digits = "";
     % Fraction and exponent match the empty text if they are missing, because
     % regexp leaves out the token of a group that takes no part in the match.
-    tokens = regexp(text, "^(-?)(\d+)(\.\d+|)([eE][+-]?\d+|)$", "tokens", "once");
+    tokens = regexp(text, "^(-?)([0-9]+)(\.[0-9]+|)([eE][+-]?[0-9]+|)$", "tokens", "once");
     if isempty(tokens)
         return
     end

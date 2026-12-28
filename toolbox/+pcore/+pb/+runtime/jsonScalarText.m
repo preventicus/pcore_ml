@@ -10,14 +10,19 @@ function texts = jsonScalarText(elements, type, className, typeName)
     %     floats           numbers that read back unchanged, -0 as -0.0;
     %                      "NaN", "Infinity" and "-Infinity" as strings
     %     bool             true or false
-    %     string           string
+    %     string           string; a missing one throws
+    %                      protobuf:message:invalidValue
     %     bytes            base64 string; ELEMENTS is a uint8 array (one value)
     %                      or a cell array of them
     %     enum             name of the value, looked up in the enum class
-    %                      CLASSNAME; a number without name stays a number.
+    %                      CLASSNAME, or the name that the schema sets for
+    %                      JSON; a number without name stays a number.
     %                      TYPENAME is the full proto name of the enum; it
     %                      may be left out and only matters for
     %                      google.protobuf.NullValue, which is written as null
+    %
+    %   NaN in an integer, bool, enum or bytes field throws
+    %   protobuf:message:invalidValue.
     %
     %   See also pcore.pb.runtime.jsonScalarValue, pcore.pb.runtime.jsonWrite.
 
@@ -30,10 +35,16 @@ function texts = jsonScalarText(elements, type, className, typeName)
         typeName (1,1) string = ""
     end
 
+    import pcore.pb.runtime.enumJsonNames
+    import pcore.pb.runtime.rejectMissing
+    import pcore.pb.runtime.rejectNaN
+
+    rejectNaN(elements, type);
     switch type
         case "string"
             % A char array is one text, not one text per character.
             elements = reshape(string(elements), [], 1);
+            rejectMissing(elements);
             texts = strings(numel(elements), 1);
             for idxValue = 1:numel(elements)
                 texts(idxValue) = jsonencode(elements(idxValue));
@@ -44,6 +55,7 @@ function texts = jsonScalarText(elements, type, className, typeName)
             end
             texts = strings(numel(elements), 1);
             for idxValue = 1:numel(elements)
+                rejectNaN(elements{idxValue}, type);
                 texts(idxValue) = """" + matlab.net.base64encode(reshape(uint8(elements{idxValue}), 1, [])) + """";
             end
         case "bool"
@@ -57,9 +69,14 @@ function texts = jsonScalarText(elements, type, className, typeName)
             end
             names = feval(className + ".toName", int32(elements(:)));
             % toName returns the number as text for values without name.
-            isNamed = ~matches(names, regexpPattern("-?\d+"));
+            isNamed = ~matches(names, regexpPattern("-?[0-9]+"));
             texts = names;
             texts(isNamed) = """" + names(isNamed) + """";
+            % A name for JSON can be any text, also one that looks like a number.
+            jsonNames = enumJsonNames(className);
+            for name = reshape(keys(jsonNames), 1, [])
+                texts(names == name) = jsonencode(jsonNames(name));
+            end
         case {"int32", "sint32", "sfixed32"}
             % The class of the field rounds and saturates, as the binary encoding does.
             texts = compose("%d", int32(elements(:)));
