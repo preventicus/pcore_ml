@@ -54,8 +54,9 @@ classdef Color
             numbers = zeros(size(names), "int32");
             numbers(isKnown) = knownNumbers(idxKnown(isKnown));
             % Text of a number: digits with an optional minus sign, within
-            % the range of int32. double alone would also read 1e3, inf or i.
-            isNumber = ~isKnown & matches(names, regexpPattern("-?\d+"));
+            % the range of int32. double alone would also read 1e3, inf or i,
+            % and \d would also match the digits of other scripts.
+            isNumber = ~isKnown & matches(names, regexpPattern("-?[0-9]+"));
             parsed = double(names(isNumber));
             isNumber(isNumber) = parsed >= -2147483648 & parsed <= 2147483647;
             if ~all(isKnown | isNumber, "all")
@@ -64,6 +65,16 @@ classdef Color
                     "%s is not a value of the enum com.preventicus.pcore.Data.Sensor.Photoplethysmograph.Color.", unknownNames(1));
             end
             numbers(isNumber) = int32(double(names(isNumber)));
+        end
+
+        function names = jsonNames()
+            %JSONNAMES  Dictionary from names of the enum to their names in JSON.
+            %
+            %   Holds only the values that the schema gives another name in
+            %   JSON, with the option (pb.enumvalue.json).string. toJson
+            %   writes that name, fromJson reads both.
+
+            names = dictionary(strings(1, 0), strings(1, 0));
         end
     end
 end
