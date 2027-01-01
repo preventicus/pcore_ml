@@ -49,7 +49,7 @@ jobs:
       # the generated protobuf classes are part of the repository, so buildtool generate is not run
       # here: it needs matlab-protobuf and protoc and would replace the committed code
       - name: Code Analyzer and tests
-        uses: matlab-actions/run-build@00dc868bd6ab21ae754b8aab0c78889f8b11a5f0 # v3.5.0
+        uses: matlab-actions/run-build@76a02c0d17e75b05f096eec6f101d59da76b7ee7 # v3.5.1
 
   # The oldest release that the README promises. Its build tool lacks the tasks
   # of buildfile.m, so only the tests run.
